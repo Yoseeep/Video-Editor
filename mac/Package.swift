@@ -11,6 +11,8 @@ var targets: [Target] = [
 targets += [
     .target(name: "TijeraMedia", dependencies: ["TijeraCore"]),
     .testTarget(name: "TijeraMediaTests", dependencies: ["TijeraMedia", "TijeraCore"]),
+    .executableTarget(name: "TijeraApp", dependencies: ["TijeraCore", "TijeraMedia"], resources: [.process("Resources")]),
+    .testTarget(name: "TijeraAppTests", dependencies: ["TijeraApp", "TijeraMedia", "TijeraCore"]),
 ]
 #endif
 

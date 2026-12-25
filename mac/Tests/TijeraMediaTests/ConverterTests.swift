@@ -26,7 +26,7 @@ private func contents(_ folder: URL) throws -> [String] {
         #expect(try await MediaOpener.inspect(url) == .ready(url))
     }
 
-    @Test(arguments: ["h264-aac.mkv", "h264-10bit-flac.mkv", "av1-opus.mkv", "vp9-opus.webm", "mpeg4-mp3.avi", "wmv2-wma.wmv", "flv1-mp3.flv", "h264-aac.ts"])
+    @Test(arguments: ["h264-aac.mkv", "h264-10bit-flac.mkv", "av1-opus.mkv", "vp9-opus.webm", "mpeg4-mp3.avi", "wmv2-wma.wmv", "flv1-mp3.flv"])
     func convertsAndKeepsContent(_ name: String) async throws {
         let source = fixture(name)
         #expect(try await MediaOpener.inspect(source) == .needsConversion)
@@ -40,6 +40,18 @@ private func contents(_ folder: URL) throws -> [String] {
         #expect(silences.count == 1)
         #expect(abs((silences.first?.start ?? 0) - 1.2) < 0.08 && abs((silences.first?.end ?? 0) - 1.8) < 0.08, "\(silences)")
         #expect(try contents(folder).count == 1)
+    }
+
+    /// Según la versión de macOS se abre directamente o hay que convertirlo; en ambos casos se tiene que poder cortar.
+    @Test func transportStreamCanBeCut() async throws {
+        var url = fixture("h264-aac.ts")
+        if try await MediaOpener.inspect(url) == .needsConversion {
+            url = try await shared.value.convert(url, into: FixtureMaker.folder()) { _ in }
+        }
+        let asset = AVURLAsset(url: url), output = try FixtureMaker.folder().appending(path: "a.mp4")
+        let map = CutMap(duration: try await asset.load(.duration).seconds, cuts: [TimeRange(start: 1, end: 2)])
+        try await Exporter.export(asset, source: url, map: map, to: output) { _ in }
+        #expect(abs(try await AVURLAsset(url: output).load(.duration).seconds - 2) < 0.15)
     }
 
     @Test func remuxesH264WithoutReencoding() async throws {

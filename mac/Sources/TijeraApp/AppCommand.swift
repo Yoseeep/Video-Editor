@@ -1,0 +1,51 @@
+import SwiftUI
+
+/// Una pulsación de teclado. Los símbolos se escriben igual en todos los idiomas.
+struct KeyStroke: Hashable {
+    var character: Character
+    var command = false
+    var shift = false
+}
+
+/// Todas las acciones con atajo. Botones, menús, barra inferior y panel de atajos salen de aquí.
+enum AppCommand: String, CaseIterable, Identifiable {
+    case playPause, previous, next, cut, keep, cutAll, markRange, previewJoin, toggleOriginal, undo, redo, export, showShortcuts
+
+    var id: Self { self }
+    var title: String { L("command.\(rawValue)") }
+
+    var key: KeyStroke {
+        switch self {
+        case .playPause: KeyStroke(character: " ")
+        case .previous: KeyStroke(character: "\u{F700}")
+        case .next: KeyStroke(character: "\u{F701}")
+        case .cut: KeyStroke(character: "c")
+        case .keep: KeyStroke(character: "d")
+        case .cutAll: KeyStroke(character: "c", shift: true)
+        case .markRange: KeyStroke(character: "m")
+        case .previewJoin: KeyStroke(character: "e")
+        case .toggleOriginal: KeyStroke(character: "o")
+        case .undo: KeyStroke(character: "z", command: true)
+        case .redo: KeyStroke(character: "z", command: true, shift: true)
+        case .export: KeyStroke(character: "e", command: true)
+        case .showShortcuts: KeyStroke(character: "?")
+        }
+    }
+
+    var keyLabel: String {
+        let name = switch key.character {
+        case " ": L("key.space")
+        case "\u{F700}": "↑"
+        case "\u{F701}": "↓"
+        default: String(key.character).uppercased()
+        }
+        return (key.shift ? "⇧" : "") + (key.command ? "⌘" : "") + name
+    }
+
+    static func matching(characters: String, command: Bool = false, shift: Bool = false) -> AppCommand? {
+        guard let character = characters.lowercased().first else { return nil }
+        // En muchos teclados «?» se escribe con Mayúsculas.
+        let stroke = KeyStroke(character: character, command: command, shift: shift && character != "?")
+        return allCases.first { $0.key == stroke }
+    }
+}

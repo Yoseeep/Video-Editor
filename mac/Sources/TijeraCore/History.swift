@@ -20,6 +20,11 @@ public struct History<State: Equatable> {
         current = next
     }
 
+    /// Cambia el estado actual sin crear un paso que se pueda deshacer.
+    public mutating func amend(_ change: (inout State) -> Void) {
+        change(&current)
+    }
+
     public mutating func undo() {
         guard let previous = past.popLast() else { return }
         future.append(current)

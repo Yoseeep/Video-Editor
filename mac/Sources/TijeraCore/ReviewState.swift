@@ -39,7 +39,8 @@ public struct ReviewState: Codable, Equatable, Sendable {
         let owned = segments.filter(\.isUserOwned)
         let new = ranges.compactMap { $0.clamped(to: limits) }
             .filter { range in !owned.contains { $0.range.overlaps(range) } }
-            .map { Segment(range: $0) }
+            // Un pendiente que no cambia conserva su identidad, y con ella la selección.
+            .map { range in segments.first { !$0.isUserOwned && $0.range == range } ?? Segment(range: range) }
         setSegments(owned + new)
     }
 

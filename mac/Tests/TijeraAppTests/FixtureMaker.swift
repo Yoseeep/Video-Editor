@@ -1,0 +1,1 @@
+../TijeraMediaTests/FixtureMaker.swift

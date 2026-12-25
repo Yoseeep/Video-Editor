@@ -16,6 +16,10 @@ public enum MediaOpener {
         for track in tracks where track.mediaType == .video || track.mediaType == .audio {
             guard (try? await track.load(.isDecodable)) == true else { return .needsConversion }
         }
+        // Hay formatos que se reproducen pero no se pueden cortar ni exportar.
+        guard let (composable, exportable) = try? await asset.load(.isComposable, .isExportable), composable, exportable else {
+            return .needsConversion
+        }
         return .ready(url)
     }
 }

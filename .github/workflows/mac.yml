@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [TijeraCoreTests, AudioAnalyzerTests, ExporterTests, ConverterTests]
+        suite: [TijeraCoreTests, AudioAnalyzerTests, ExporterTests, ConverterTests, TijeraAppTests]
     steps:
       - uses: actions/checkout@v4
       - run: swift test --package-path mac --filter ${{ matrix.suite }}

@@ -117,6 +117,20 @@ private func state(_ ranges: [TimeRange], duration: Double = 20) -> ReviewState 
         #expect(!h.canRedo)
     }
 
+    @Test func redetectingTheSameKeepsIdentity() {
+        var s = state([r(1, 2), r(3, 4)])
+        let before = s
+        s.replaceDetected([r(1, 2), r(3, 4)])
+        #expect(s == before)
+    }
+
+    @Test func amendChangesWithoutHistory() {
+        var h = History(state([r(1, 2)]))
+        h.amend { $0.replaceDetected([r(5, 6)]) }
+        #expect(!h.canUndo)
+        #expect(h.current.segments.map(\.range) == [r(5, 6)])
+    }
+
     @Test func noOpDoesNotCreateHistory() {
         var h = History(state([r(1, 2)]))
         h.apply { $0.decide(UUID(), .cut) }
