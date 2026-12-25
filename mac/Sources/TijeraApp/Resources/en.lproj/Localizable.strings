@@ -49,7 +49,7 @@
 "converter.download" = "Download and continue";
 "missing.title" = "The video can’t be found";
 "missing.message" = "Your work is saved. Connect the disk or find the file.";
-"missing.different" = "That video has a different length. Choose the one you were editing.";
+"missing.different" = "This isn’t the video you were editing. Your work is still saved: find the original.";
 "editor.silence" = "Silence %d of %d";
 "editor.manual" = "Range %d of %d";
 "editor.range" = "From %@ to %@";
@@ -85,3 +85,5 @@
 "uninstall.confirm" = "Uninstall";
 "uninstall.failed" = "Not everything could be removed. Quit Tijera and drag it to the Trash. Details: %@";
 "error.export" = "macOS couldn’t finish the video. Try again. %@";
+"welcome.inUse" = "That work is open in another window. Close it before deleting.";
+"uninstall.onlyData" = "macOS won’t let Tijera move to the Trash. Delete your saved work anyway? After that, just drag the app to the Trash.";

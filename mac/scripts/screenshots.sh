@@ -26,12 +26,19 @@ for language in es en; do
   key 'keystroke "c"'; key 'keystroke "d"'; shot "$language-3-decisiones"
   key 'keystroke "?"'; shot "$language-4-atajos" 1
   key 'key code 53'; key 'keystroke "e" using command down'; shot "$language-5-exportar"
-  key 'key code 36'; sleep 2; key 'key code 36'; shot "$language-6-exportado" 8
+  before=$(ls "$RUNNER_TEMP"/*.mp4 | wc -l)
+  key 'key code 36'; sleep 2
+  # El panel de guardar puede tardar en atender al teclado.
+  for try in 1 2 3 4; do
+    key 'key code 36'; sleep 4
+    [ "$(ls "$RUNNER_TEMP"/*.mp4 | wc -l)" -gt "$before" ] && break
+  done
+  shot "$language-6-exportado"
   key 'key code 53'; quit
 done
 
 echo "== Exportado"; ls -l "$RUNNER_TEMP"/*.mp4
-[ "$(ls "$RUNNER_TEMP"/*.mp4 | wc -l)" -ge 2 ] || { echo "No se ha exportado nada"; failed=1; }
+[ "$(ls "$RUNNER_TEMP"/*.mp4 | wc -l)" -eq 3 ] || { echo "No se ha exportado en los dos idiomas"; failed=1; }
 
 echo "== Desinstalar"
 rm -rf /Applications/Tijera.app; cp -R "$app" /Applications/
