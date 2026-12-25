@@ -109,7 +109,6 @@
 "command.deleteCaption" = "Borrar subtítulo";
 "captions.title" = "Subtítulos";
 "captions.close" = "Cerrar subtítulos";
-"captions.empty" = "Aquí aparecerá el texto para que lo corrijas mientras ves el vídeo.";
 "captions.language" = "Idioma";
 "captions.generate" = "Generar subtítulos";
 "captions.regenerate" = "Volver a generar";
@@ -130,7 +129,6 @@
 "captions.position" = "Posición";
 "captions.position.top" = "Arriba";
 "captions.position.bottom" = "Abajo";
-"captions.background" = "Con fondo";
 "export.captions" = "Subtítulos";
 "export.captions.none" = "No incluir";
 "export.captions.burnedIn" = "En la imagen";
@@ -140,3 +138,6 @@
 "export.captions.replace.title" = "¿Sustituir «%@»?";
 "export.captions.replace.message" = "Ya hay un archivo de subtítulos con ese nombre en la carpeta.";
 "export.captions.replace.confirm" = "Sustituir";
+"captions.split" = "Dividir";
+"captions.merge" = "Unir";
+"captions.background" = "Fondo";

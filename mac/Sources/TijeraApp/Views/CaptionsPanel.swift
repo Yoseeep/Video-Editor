@@ -12,20 +12,23 @@ struct CaptionsPanel: View {
     @FocusState private var focused: UUID?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            Divider()
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(L("captions.title")).font(.headline)
+                Spacer()
+                Button { model.perform(.toggleCaptions) } label: { HStack(spacing: 5) { Image(systemName: "xmark"); KeyCap(AppCommand.toggleCaptions.keyLabel) } }
+                    .accessibilityLabel(L("captions.close"))
+                    .help(L("captions.close"))
+            }
+            generation
             if let track = model.captions {
                 list(track)
-                Divider()
                 actions
                 styleControls(track.style)
             } else {
-                Text(L("captions.empty")).foregroundStyle(.secondary)
-                Spacer()
+                Spacer(minLength: 0)
             }
         }
-        .padding(16)
         .frame(width: Self.width)
         .task { await model.loadCaptionLanguages() }
         .task(id: model.captionLanguage) { needsDownload = await Transcriber.needsDownload(Locale(identifier: model.captionLanguage)) }
@@ -42,35 +45,29 @@ struct CaptionsPanel: View {
 
     // MARK: Generar
 
-    @ViewBuilder private var header: some View {
-        HStack {
-            Text(L("captions.title")).font(.headline)
-            Spacer()
-            Button { model.perform(.toggleCaptions) } label: { HStack(spacing: 5) { Image(systemName: "xmark"); KeyCap(AppCommand.toggleCaptions.keyLabel) } }
-                .accessibilityLabel(L("captions.close"))
-                .help(L("captions.close"))
-        }
+    @ViewBuilder private var generation: some View {
         if case .working(let step) = model.captionPhase {
-            VStack(alignment: .leading, spacing: 6) {
+            HStack {
                 switch step {
-                case .downloading(let value):
-                    Text(L("captions.downloading", Int(value * 100))).monospacedDigit()
-                    ProgressView(value: value)
-                case .listening(let value):
-                    Text(L("captions.listening", Int(value * 100))).monospacedDigit()
-                    ProgressView(value: value)
+                case .downloading(let value): progress("captions.downloading", value)
+                case .listening(let value): progress("captions.listening", value)
                 }
                 Button(L("button.cancel")) { model.cancelCaptions() }
             }
         } else {
-            Picker(L("captions.language"), selection: $model.captionLanguage) {
-                ForEach(languages, id: \.self) { Text(name(of: $0)).tag($0) }
+            HStack {
+                Picker(L("captions.language"), selection: $model.captionLanguage) {
+                    ForEach(languages, id: \.self) { Text(name(of: $0)).tag($0) }
+                }
+                .labelsHidden()
+                .help(L("captions.language"))
+                Button(L(model.captions == nil ? "captions.generate" : "captions.regenerate")) {
+                    if model.captions?.hasCorrections == true { asksToReplace = true } else { model.generateCaptions() }
+                }
+                .modifier(Prominent(isOn: model.captions == nil))
+                .disabled(model.envelope == nil)
+                .fixedSize()
             }
-            Button(L(model.captions == nil ? "captions.generate" : "captions.regenerate")) {
-                if model.captions?.hasCorrections == true { asksToReplace = true } else { model.generateCaptions() }
-            }
-            .modifier(Prominent(isOn: model.captions == nil))
-            .disabled(model.envelope == nil)
             if model.envelope == nil {
                 note(L("error.noAudio"))
             } else if case .failed(let message) = model.captionPhase {
@@ -80,6 +77,13 @@ struct CaptionsPanel: View {
             } else if model.captions == nil {
                 note(L("captions.private") + (needsDownload ? " " + L("captions.firstTime") : ""))
             }
+        }
+    }
+
+    private func progress(_ text: String, _ value: Double) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L(text, Int(value * 100))).monospacedDigit()
+            ProgressView(value: value)
         }
     }
 
@@ -161,29 +165,35 @@ struct CaptionsPanel: View {
     }
 
     private var actions: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                CommandButton(command: .splitCaption, model: model)
-                CommandButton(command: .deleteCaption, model: model)
-            }
-            CommandButton(command: .mergeCaption, model: model)
+        HStack(spacing: 6) {
+            CommandButton(command: .splitCaption, model: model, title: L("captions.split"))
+            CommandButton(command: .mergeCaption, model: model, title: L("captions.merge"))
+            CommandButton(command: .deleteCaption, model: model, title: L("button.delete"))
         }
         .controlSize(.small)
     }
 
     // MARK: Estilo
 
+    /// En una sola línea, para dejar el sitio a la lista. VoiceOver sí lee el nombre de cada control.
     private func styleControls(_ style: CaptionStyle) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 10) {
             Picker(L("captions.size"), selection: binding(\.size, style)) {
-                ForEach(CaptionStyle.Size.allCases, id: \.self) { Text(L("captions.size.\($0.rawValue)")).tag($0) }
+                ForEach(CaptionStyle.Size.allCases, id: \.self) { size in
+                    Text(L("captions.size.\(size.rawValue)")).tag(size)
+                }
             }
+            .pickerStyle(.menu)
+            .fixedSize()
             Picker(L("captions.position"), selection: binding(\.position, style)) {
                 ForEach(CaptionStyle.Position.allCases, id: \.self) { Text(L("captions.position.\($0.rawValue)")).tag($0) }
             }
-            Toggle(L("captions.background"), isOn: binding(\.hasBackground, style))
+            .pickerStyle(.segmented)
+            .fixedSize()
+            Toggle(L("captions.background"), isOn: binding(\.hasBackground, style)).fixedSize()
         }
-        .pickerStyle(.segmented)
+        .labelsHidden()
+        .toggleStyle(LabelledCheckbox())
     }
 
     private func binding<Value>(_ path: WritableKeyPath<CaptionStyle, Value>, _ style: CaptionStyle) -> Binding<Value> {
@@ -195,5 +205,12 @@ private struct Prominent: ViewModifier {
     let isOn: Bool
     func body(content: Content) -> some View {
         if isOn { content.buttonStyle(.borderedProminent) } else { content.buttonStyle(.bordered) }
+    }
+}
+
+/// Una casilla que conserva su nombre aunque los demás controles de la fila lo oculten.
+private struct LabelledCheckbox: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.checkbox).labelsVisibility(.visible)
     }
 }

@@ -109,7 +109,6 @@
 "command.deleteCaption" = "Delete subtitle";
 "captions.title" = "Subtitles";
 "captions.close" = "Close subtitles";
-"captions.empty" = "The text will appear here so you can correct it while you watch the video.";
 "captions.language" = "Language";
 "captions.generate" = "Generate subtitles";
 "captions.regenerate" = "Generate again";
@@ -130,7 +129,6 @@
 "captions.position" = "Position";
 "captions.position.top" = "Top";
 "captions.position.bottom" = "Bottom";
-"captions.background" = "With background";
 "export.captions" = "Subtitles";
 "export.captions.none" = "Don’t include";
 "export.captions.burnedIn" = "In the picture";
@@ -140,3 +138,6 @@
 "export.captions.replace.title" = "Replace “%@”?";
 "export.captions.replace.message" = "There is already a subtitle file with that name in the folder.";
 "export.captions.replace.confirm" = "Replace";
+"captions.split" = "Split";
+"captions.merge" = "Merge";
+"captions.background" = "Background";

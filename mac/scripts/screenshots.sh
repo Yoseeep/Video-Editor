@@ -24,7 +24,9 @@ on run {action_, role_, label_}
   tell application "System Events" to tell process "Tijera"
     set place to window 1
     if (count of sheets of window 1) > 0 then set place to sheet 1 of window 1
-    repeat with element in (entire contents of place)
+    set everything to entire contents of place
+    set seen to {}
+    repeat with element in everything
       set matches to true
       if role_ is not "-" then
         try
@@ -37,7 +39,9 @@ on run {action_, role_, label_}
         set matches to false
         repeat with attribute_ in {"AXDescription", "AXTitle", "AXHelp"}
           try
-            if (value of attribute (contents of attribute_) of element as text) starts with label_ then set matches to true
+            set text_ to (value of attribute (contents of attribute_) of element) as text
+            set end of seen to text_
+            if text_ starts with label_ then set matches to true
           end try
         end repeat
       end if
@@ -51,7 +55,8 @@ on run {action_, role_, label_}
       end if
     end repeat
   end tell
-  error "No está el control " & role_ & " " & label_
+  set AppleScript's text item delimiters to " | "
+  error "No está el control " & role_ & " " & label_ & " entre " & (count of everything) & ": " & (seen as text)
 end run
 SCRIPT
 }

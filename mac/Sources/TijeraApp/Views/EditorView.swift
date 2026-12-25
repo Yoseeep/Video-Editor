@@ -19,7 +19,7 @@ struct EditorView: View {
 
     var body: some View {
         content
-            .frame(minWidth: model.phase == .ready && model.showsCaptions ? 860 + CaptionsPanel.width : 860, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
+            .frame(minWidth: 860, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
             .background(WindowReader { found in
                 window = found
                 model.bringToFront = { [weak found] in found?.makeKeyAndOrderFront(nil) }
@@ -80,77 +80,79 @@ struct EditorView: View {
     }
 
     private var editor: some View {
-        HStack(spacing: 0) {
-            workspace
-            if model.showsCaptions {
-                Divider()
-                CaptionsPanel(model: model)
-            }
-        }
-    }
-
-    private var workspace: some View {
         VStack(spacing: 12) {
-            PlayerView(player: model.player, caption: model.shownCaption?.text, style: model.captions?.style ?? CaptionStyle())
-                .clipShape(.rect(cornerRadius: 8))
-                .overlay(alignment: .topLeading) {
-                    if model.isPreviewingJoin {
-                        badge(L("editor.previewing"), "ear", .purple)
-                    } else if model.showsOriginal {
-                        badge(L("editor.original"), "film", .gray)
-                    } else {
-                        badge(L(model.review.cuts.isEmpty ? "editor.noCuts" : "editor.withCuts"), "scissors", .blue)
-                    }
-                }
-            HStack(spacing: 10) {
-                Button { model.perform(.playPause) } label: { Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").frame(width: 16) }
-                    .accessibilityLabel(AppCommand.playPause.title)
-                    .help("\(AppCommand.playPause.title) (\(AppCommand.playPause.keyLabel))")
-                Text("\(formatTime(model.shownTime.position)) / \(formatTime(model.shownTime.total))").monospacedDigit().lineLimit(1).fixedSize()
-                Picker(L("editor.view"), selection: $model.showsOriginal) {
-                    Text(L("editor.view.original")).tag(true)
-                    Text(L("editor.view.cuts")).tag(false)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help("\(AppCommand.toggleOriginal.title) (\(AppCommand.toggleOriginal.keyLabel))")
-                KeyCap(AppCommand.toggleOriginal.keyLabel)
-                CommandButton(command: .undo, model: model)
-                CommandButton(command: .redo, model: model)
-                Spacer()
-                Text(L("editor.pending", model.review.pendingCount)).monospacedDigit().foregroundStyle(.secondary)
-                Button { zoom(0.5) } label: { Image(systemName: "minus.magnifyingglass") }.accessibilityLabel(L("timeline.zoomOut")).help(L("timeline.zoomOut"))
-                Button { zoom(2) } label: { Image(systemName: "plus.magnifyingglass") }.accessibilityLabel(L("timeline.zoomIn")).help(L("timeline.zoomIn"))
+            // El panel va junto al vídeo y no ensancha la ventana, que en una pantalla pequeña se saldría.
+            HStack(spacing: 14) {
+                video
+                if model.showsCaptions { CaptionsPanel(model: model) }
             }
-            VStack(alignment: .leading, spacing: 5) {
-                TimelineView(model: model, geometry: $geometry).frame(height: 110)
-                Text(L("editor.markHint")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            SegmentBar(model: model)
-            Divider()
-            HStack(spacing: 16) {
-                hint(.playPause)
-                HStack(spacing: 5) {
-                    ForEach([AppCommand.previous, .next]) { command in
-                        Button { model.perform(command) } label: { KeyCap(command.keyLabel) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(command.title)
-                            .help(command.title)
-                            .disabled(!model.isEnabled(command))
-                    }
-                    Text(L("editor.step")).accessibilityHidden(true)
-                }
-                hint(.markStart)
-                hint(.markEnd)
-                Spacer()
-                CommandButton(command: .toggleCaptions, model: model)
-                hint(.showShortcuts)
-            }
-            .font(.callout)
-            .lineLimit(1)
+            controls
         }
         .padding(16)
+    }
+
+    private var video: some View {
+        PlayerView(player: model.player, caption: model.shownCaption?.text, style: model.captions?.style ?? CaptionStyle())
+            .clipShape(.rect(cornerRadius: 8))
+            .overlay(alignment: .topLeading) {
+                if model.isPreviewingJoin {
+                    badge(L("editor.previewing"), "ear", .purple)
+                } else if model.showsOriginal {
+                    badge(L("editor.original"), "film", .gray)
+                } else {
+                    badge(L(model.review.cuts.isEmpty ? "editor.noCuts" : "editor.withCuts"), "scissors", .blue)
+                }
+            }
+    }
+
+    @ViewBuilder private var controls: some View {
+        HStack(spacing: 10) {
+            Button { model.perform(.playPause) } label: { Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").frame(width: 16) }
+                .accessibilityLabel(AppCommand.playPause.title)
+                .help("\(AppCommand.playPause.title) (\(AppCommand.playPause.keyLabel))")
+            Text("\(formatTime(model.shownTime.position)) / \(formatTime(model.shownTime.total))").monospacedDigit().lineLimit(1).fixedSize()
+            Picker(L("editor.view"), selection: $model.showsOriginal) {
+                Text(L("editor.view.original")).tag(true)
+                Text(L("editor.view.cuts")).tag(false)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .help("\(AppCommand.toggleOriginal.title) (\(AppCommand.toggleOriginal.keyLabel))")
+            KeyCap(AppCommand.toggleOriginal.keyLabel)
+            CommandButton(command: .undo, model: model)
+            CommandButton(command: .redo, model: model)
+            Spacer()
+            Text(L("editor.pending", model.review.pendingCount)).monospacedDigit().foregroundStyle(.secondary)
+            Button { zoom(0.5) } label: { Image(systemName: "minus.magnifyingglass") }.accessibilityLabel(L("timeline.zoomOut")).help(L("timeline.zoomOut"))
+            Button { zoom(2) } label: { Image(systemName: "plus.magnifyingglass") }.accessibilityLabel(L("timeline.zoomIn")).help(L("timeline.zoomIn"))
+        }
+        VStack(alignment: .leading, spacing: 5) {
+            TimelineView(model: model, geometry: $geometry).frame(height: 110)
+            Text(L("editor.markHint")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        SegmentBar(model: model)
+        Divider()
+        HStack(spacing: 16) {
+            hint(.playPause)
+            HStack(spacing: 5) {
+                ForEach([AppCommand.previous, .next]) { command in
+                    Button { model.perform(command) } label: { KeyCap(command.keyLabel) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(command.title)
+                        .help(command.title)
+                        .disabled(!model.isEnabled(command))
+                }
+                Text(L("editor.step")).accessibilityHidden(true)
+            }
+            hint(.markStart)
+            hint(.markEnd)
+            Spacer()
+            CommandButton(command: .toggleCaptions, model: model)
+            hint(.showShortcuts)
+        }
+        .font(.callout)
+        .lineLimit(1)
     }
 
     private func hint(_ command: AppCommand) -> some View {

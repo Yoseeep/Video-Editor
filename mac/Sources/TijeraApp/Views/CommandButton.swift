@@ -5,17 +5,20 @@ struct CommandButton: View {
     let command: AppCommand
     let model: EditorModel
     var tint: Color?
+    /// Un nombre más corto, cuando el sitio ya dice de qué se trata.
+    var title: String?
 
     var body: some View {
         Button { model.perform(command) } label: {
             HStack(spacing: 6) {
-                Text(command.title)
+                Text(title ?? command.title)
                 KeyCap(command.keyLabel)
             }
         }
         .tint(tint)
         .disabled(!model.isEnabled(command))
         .help("\(command.title) (\(command.keyLabel))")
+        .accessibilityLabel(command.title)
         .fixedSize()
     }
 }

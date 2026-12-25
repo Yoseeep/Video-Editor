@@ -63,7 +63,7 @@ struct SegmentBar: View {
 
     private var sensitivity: some View {
         HStack(spacing: 8) {
-            Text(L("editor.sensitivity"))
+            Text(L("editor.sensitivity")).fixedSize()
             Slider(value: $model.settings.thresholdDB, in: -80 ... -10) { EmptyView() }
                 .labelsHidden()
                 .frame(width: 140)
