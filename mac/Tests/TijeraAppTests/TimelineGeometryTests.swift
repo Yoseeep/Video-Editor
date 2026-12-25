@@ -1,4 +1,5 @@
 import Testing
+import TijeraCore
 @testable import TijeraApp
 
 @Suite struct TimelineGeometryTests {
