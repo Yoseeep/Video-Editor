@@ -1,0 +1,179 @@
+import AVFoundation
+import Foundation
+import Testing
+import TijeraCore
+@testable import TijeraMedia
+
+private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end: b) }
+
+private func export(_ url: URL, cuts: [TimeRange], to output: URL? = nil) async throws -> AVURLAsset {
+    let asset = AVURLAsset(url: url)
+    let duration = try await asset.load(.duration).seconds
+    let target = try output ?? FixtureMaker.folder().appending(path: "salida.mp4")
+    try await Exporter.export(asset, source: url, map: CutMap(duration: duration, cuts: cuts), to: target) { _ in }
+    return AVURLAsset(url: target)
+}
+
+private func videoTrack(_ asset: AVAsset) async throws -> AVAssetTrack {
+    try #require(try await asset.loadTracks(withMediaType: .video).first)
+}
+
+private func codec(_ asset: AVAsset) async throws -> FourCharCode {
+    CMFormatDescriptionGetMediaSubType(try #require(try await videoTrack(asset).load(.formatDescriptions).first))
+}
+
+/// Instantes en los que aparece cada destello y cada pitido.
+private func flashesAndBeeps(_ asset: AVAsset) async throws -> (flashes: [Double], beeps: [Double]) {
+    let reader = try AVAssetReader(asset: asset)
+    let video = AVAssetReaderTrackOutput(track: try await videoTrack(asset), outputSettings: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+    let audio = AVAssetReaderAudioMixOutput(audioTracks: try await asset.loadTracks(withMediaType: .audio), audioSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 32,
+        AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false])
+    reader.add(video)
+    reader.add(audio)
+    reader.startReading()
+    var flashes: [Double] = [], beeps: [Double] = [], wasBright = false, lastBeep = -1.0
+    var videoDone = false, audioDone = false
+    while !videoDone || !audioDone {
+        if !videoDone {
+            if let sample = video.copyNextSampleBuffer(), let image = CMSampleBufferGetImageBuffer(sample) {
+                CVPixelBufferLockBaseAddress(image, .readOnly)
+                let bytes = CVPixelBufferGetBaseAddress(image)!.assumingMemoryBound(to: UInt8.self)
+                let bright = bytes[CVPixelBufferGetBytesPerRow(image) * (CVPixelBufferGetHeight(image) / 2) + 80] > 140
+                CVPixelBufferUnlockBaseAddress(image, .readOnly)
+                if bright && !wasBright { flashes.append(sample.presentationTimeStamp.seconds) }
+                wasBright = bright
+            } else { videoDone = true }
+        }
+        if !audioDone {
+            if let sample = audio.copyNextSampleBuffer() {
+                let start = sample.presentationTimeStamp.seconds
+                try sample.withAudioBufferList { list, _ in
+                    let data = UnsafeBufferPointer<Float>(list[0])
+                    var index = 0
+                    while index < data.count {
+                        if abs(data[index]) > 0.3 {
+                            let time = start + Double(index) / 48_000
+                            if time - lastBeep > 1 { beeps.append(time) }
+                            lastBeep = time
+                        }
+                        index += 8
+                    }
+                }
+            } else { audioDone = true }
+        }
+    }
+    return (flashes, beeps)
+}
+
+@Suite struct ExporterTests {
+    @Test func noCutsKeepsDuration() async throws {
+        let result = try await export(FixtureMaker.video(duration: 5), cuts: [])
+        #expect(abs(try await result.load(.duration).seconds - 5) < 0.1)
+    }
+
+    @Test func removesOnlyRequestedRanges() async throws {
+        let result = try await export(FixtureMaker.video(duration: 10), cuts: [r(2, 3), r(5, 7)])
+        #expect(abs(try await result.load(.duration).seconds - 7) < 0.1)
+    }
+
+    @Test func staysInSyncAfterManyCuts() async throws {
+        let url = try await FixtureMaker.video(duration: 1_800, beepAndFlashEvery: 10)
+        let cuts = (0..<100).map { r(Double($0) * 10 + 3, Double($0) * 10 + 5.03) }
+        let start = ContinuousClock.now
+        let result = try await export(url, cuts: cuts)
+        print("MEDIDA exportar 30 min con 100 cortes: \(ContinuousClock.now - start)")
+        #expect(abs(try await result.load(.duration).seconds - (1_800 - 203)) < 0.2)
+        let (flashes, beeps) = try await flashesAndBeeps(result)
+        #expect(flashes.count == 179 && beeps.count == 179, "\(flashes.count) \(beeps.count)")
+        let drift = zip(flashes, beeps).map { abs($0 - $1) }
+        print("MEDIDA desfase máximo: \(drift.max() ?? -1), final: \(drift.last ?? -1)")
+        #expect((drift.max() ?? 1) <= 0.1)
+        #expect(abs((beeps.last ?? 0) - (1_790 - 203)) <= 0.05)
+    }
+
+    @Test func keepsPortraitOrientation() async throws {
+        let turn = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 90, ty: 0)
+        let url = try await FixtureMaker.video(duration: 3, transform: turn)
+        let result = try await videoTrack(export(url, cuts: [r(1, 2)]))
+        let (size, transform) = try await result.load(.naturalSize, .preferredTransform)
+        let shown = CGRect(origin: .zero, size: size).applying(transform)
+        #expect(abs(shown.width) == 90 && abs(shown.height) == 160)
+    }
+
+    @Test func keepsResolutionAndFrameRate() async throws {
+        let url = try await FixtureMaker.video(duration: 4, size: CGSize(width: 1_280, height: 720), fps: 30)
+        let (size, rate) = try await videoTrack(export(url, cuts: [r(1, 2)])).load(.naturalSize, .nominalFrameRate)
+        #expect(size == CGSize(width: 1_280, height: 720))
+        #expect(abs(rate - 30) < 1, "\(rate)")
+    }
+
+    @Test func hevcStaysHevcAndH264StaysH264() async throws {
+        let size = CGSize(width: 640, height: 360)
+        #expect(try await codec(export(FixtureMaker.video(duration: 2, size: size), cuts: [])) == kCMVideoCodecType_H264)
+        #expect(try await codec(export(FixtureMaker.video(duration: 2, size: size, codec: .hevc), cuts: [])) == kCMVideoCodecType_HEVC)
+    }
+
+    @Test func fadesEveryJoin() async throws {
+        let asset = AVURLAsset(url: try await FixtureMaker.video(duration: 10))
+        let edited = try await CompositionBuilder.build(from: asset, map: CutMap(duration: 10, cuts: [r(2, 3), r(5, 7)]))
+        let parameters = try #require(edited.audioMix.inputParameters.first)
+        for join in [2.0, 4.0] {
+            for (time, first, last) in [(join - 0.002, Float(1), Float(0)), (join + 0.002, 0, 1)] {
+                var from: Float = -1, to: Float = -1, range = CMTimeRange()
+                #expect(parameters.getVolumeRamp(for: CMTime(seconds: time, preferredTimescale: 90_000), startVolume: &from, endVolume: &to, timeRange: &range))
+                #expect(from == first && to == last)
+                #expect(abs(range.duration.seconds - 0.005) < 0.0005)
+            }
+        }
+    }
+
+    @Test func tinyKeptPieceDoesNotBreakFades() async throws {
+        let result = try await export(FixtureMaker.video(duration: 5), cuts: [r(1, 2), r(2.004, 3)])
+        #expect(abs(try await result.load(.duration).seconds - 3) < 0.15)
+    }
+
+    @Test func refusesToOverwriteSource() async throws {
+        let url = try await FixtureMaker.video(duration: 1)
+        let link = try FixtureMaker.folder().appending(path: "enlace.mov")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
+        for target in [url, link] {
+            await #expect(throws: MediaError.wouldOverwriteSource) { try await export(url, cuts: [], to: target) }
+        }
+    }
+
+    @Test func nothingLeftThrows() async throws {
+        let url = try await FixtureMaker.video(duration: 2)
+        await #expect(throws: MediaError.nothingLeft) { try await export(url, cuts: [r(0, 2)]) }
+    }
+
+    @Test func failedWriteLeavesNoFile() async throws {
+        let url = try await FixtureMaker.video(duration: 1), folder = try FixtureMaker.folder()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        await #expect(throws: MediaError.cannotWrite) { try await export(url, cuts: [], to: folder.appending(path: "a.mp4")) }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+
+    @Test func replacesAnExistingFile() async throws {
+        let url = try await FixtureMaker.video(duration: 2), target = try FixtureMaker.folder().appending(path: "a.mp4")
+        try Data("viejo".utf8).write(to: target)
+        let result = try await export(url, cuts: [], to: target)
+        #expect(abs(try await result.load(.duration).seconds - 2) < 0.1)
+    }
+
+    @Test func cancelLeavesNoFile() async throws {
+        let url = try await FixtureMaker.video(duration: 600), folder = try FixtureMaker.folder()
+        let task = Task { _ = try await export(url, cuts: [r(1, 2)], to: folder.appending(path: "a.mp4")) }
+        try await Task.sleep(for: .milliseconds(300))
+        task.cancel()
+        await #expect(throws: (any Error).self) { try await task.value }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+
+    @Test func sourceBytesUnchanged() async throws {
+        let url = try await FixtureMaker.video(duration: 3), before = try FixtureMaker.hash(url)
+        _ = try await export(url, cuts: [r(1, 2)])
+        #expect(try FixtureMaker.hash(url) == before)
+    }
+}

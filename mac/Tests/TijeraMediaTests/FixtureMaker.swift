@@ -1,0 +1,119 @@
+import AVFoundation
+import CryptoKit
+import Foundation
+import TijeraCore
+
+/// Genera vídeos con sonido y silencio en posiciones conocidas, con precisión de 0,1 s.
+struct FixtureMaker {
+    static let sampleRate = 48_000
+    private static let step = 0.1
+
+    static func folder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appending(path: "tijera-media-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// `silences: nil` crea un vídeo sin pista de audio. `secondTrack` añade otra pista con sus propios silencios.
+    static func video(duration: Double, silences: [TimeRange]? = [], secondTrack: [TimeRange]? = nil,
+                      size: CGSize = CGSize(width: 160, height: 90), fps: Int = 10, audioOffset: Double = 0,
+                      transform: CGAffineTransform = .identity, codec: AVVideoCodecType = .h264,
+                      beepAndFlashEvery interval: Int? = nil) async throws -> URL {
+        let url = try folder().appending(path: "video.mov")
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: codec, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
+        ])
+        video.transform = transform
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: size.width, kCVPixelBufferHeightKey as String: size.height,
+        ])
+        writer.add(video)
+        let audio = [silences, secondTrack].compactMap { $0 }.map { silences in
+            (input: AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1,
+                AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false,
+            ]), silences: silences)
+        }
+        audio.forEach { writer.add($0.input) }
+        guard writer.startWriting() else { throw writer.error! }
+        writer.startSession(atSourceTime: .zero)
+
+        let black = try pixels(size, 40), white = try pixels(size, 235)
+        let tone = try chunk(frequency: 440, amplitude: 0.25), beep = try chunk(frequency: 1_000, amplitude: 0.8)
+        let quiet = try chunk(frequency: 440, amplitude: 0)
+        let steps = Int((duration / step).rounded()), framesPerStep = max(1, fps / 10)
+        for index in 0..<steps {
+            let flash = interval.map { index % ($0 * 10) == 0 && index > 0 } ?? false
+            for frame in 0..<framesPerStep {
+                try await ready(video, writer)
+                adaptor.append(flash ? white : black, withPresentationTime: CMTime(value: CMTimeValue(index * framesPerStep + frame), timescale: CMTimeScale(framesPerStep * 10)))
+            }
+            let time = Double(index) * step + step / 2
+            guard time >= audioOffset else { continue }
+            for track in audio {
+                let silent = track.silences.contains { $0.start < time && time < $0.end }
+                let source = flash ? beep : (silent || interval != nil ? quiet : tone)
+                try await ready(track.input, writer)
+                track.input.append(try sample(source, at: index))
+            }
+        }
+        video.markAsFinished()
+        audio.forEach { $0.input.markAsFinished() }
+        writer.endSession(atSourceTime: CMTime(value: CMTimeValue(steps), timescale: 10))
+        await writer.finishWriting()
+        if let error = writer.error { throw error }
+        return url
+    }
+
+    static func hash(_ url: URL) throws -> SHA256.Digest {
+        SHA256.hash(data: try Data(contentsOf: url))
+    }
+
+    private static func ready(_ input: AVAssetWriterInput, _ writer: AVAssetWriter) async throws {
+        while !input.isReadyForMoreMediaData {
+            if let error = writer.error { throw error }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+    }
+
+    private static func pixels(_ size: CGSize, _ value: Int32) throws -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, Int(size.width), Int(size.height), kCVPixelFormatType_32BGRA,
+                            [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+        CVPixelBufferLockBaseAddress(buffer!, [])
+        memset(CVPixelBufferGetBaseAddress(buffer!)!, value, CVPixelBufferGetDataSize(buffer!))
+        CVPixelBufferUnlockBaseAddress(buffer!, [])
+        return buffer!
+    }
+
+    private static func chunk(frequency: Double, amplitude: Double) throws -> CMBlockBuffer {
+        let count = sampleRate / 10
+        let samples = (0..<count).map { Int16(amplitude * 32_767 * sin(2 * .pi * frequency * Double($0) / Double(sampleRate))) }
+        var block: CMBlockBuffer?
+        CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: count * 2, blockAllocator: nil,
+                                           customBlockSource: nil, offsetToData: 0, dataLength: count * 2,
+                                           flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
+        CMBlockBufferReplaceDataBytes(with: samples, blockBuffer: block!, offsetIntoDestination: 0, dataLength: count * 2)
+        return block!
+    }
+
+    private static func sample(_ block: CMBlockBuffer, at index: Int) throws -> CMSampleBuffer {
+        let count = sampleRate / 10
+        var description = AudioStreamBasicDescription(
+            mSampleRate: Double(sampleRate), mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked, mBytesPerPacket: 2,
+            mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
+        var format: CMAudioFormatDescription?
+        CMAudioFormatDescriptionCreate(allocator: nil, asbd: &description, layoutSize: 0, layout: nil,
+                                       magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format)
+        var buffer: CMSampleBuffer?
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: nil, dataBuffer: block, formatDescription: format!, sampleCount: count,
+            presentationTimeStamp: CMTime(value: CMTimeValue(index * count), timescale: CMTimeScale(sampleRate)),
+            packetDescriptions: nil, sampleBufferOut: &buffer)
+        return buffer!
+    }
+}
