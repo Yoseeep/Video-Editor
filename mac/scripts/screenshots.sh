@@ -17,8 +17,14 @@ shot() {
 key() { osascript -e "tell application \"System Events\" to $1" || echo "Sin permiso para pulsar teclas"; }
 quit() { osascript -e "tell application id \"$id\" to quit" || pkill -x Tijera; sleep 1; }
 
-# Busca un control de la ventana por su clase o por cualquiera de sus etiquetas, y lo pulsa o le da el foco.
-control() { # <pulsar|enfocar> <clase o -> <etiqueta o ->
+# Espera a que el vídeo esté abierto y sus silencios, buscados: antes, la app no atiende los atajos.
+ready() {
+  for try in $(seq 1 20); do control mirar - "$unreviewed" >/dev/null 2>&1 && { sleep 1; return; }; sleep 2; done
+  echo "No se ha abierto el vídeo a tiempo"; failed=1
+}
+
+# Busca un control de la ventana por su clase o por cualquiera de sus etiquetas, y lo pulsa, le da el foco o solo mira si está.
+control() { # <pulsar|enfocar|mirar> <clase o -> <etiqueta o ->
   osascript - "$@" <<'SCRIPT'
 on run {action_, role_, label_}
   tell application "System Events" to tell process "Tijera"
@@ -51,7 +57,7 @@ on run {action_, role_, label_}
       if matches then
         if action_ is "pulsar" then
           click element
-        else
+        else if action_ is "enfocar" then
           set value of attribute "AXFocused" of element to true
         end if
         return "hecho"
@@ -91,13 +97,13 @@ SWIFT
 
   # Subtítulos: generar, corregir escribiendo letras que también son atajos, y exportar de las dos formas.
   if [ $language = es ]; then
-    voice=Mónica; text="Hola, bienvenidos al canal. [[slnc 1500]] Hoy vamos a cortar los silencios de un vídeo."; generate="Generar"; both="En la imagen y"; fixed="cada dedo cocido"
+    voice=Mónica; text="Hola, bienvenidos al canal. [[slnc 1500]] Hoy vamos a cortar los silencios de un vídeo."; generate="Generar"; both="En la imagen y"; fixed="cada dedo cocido"; unreviewed="Sin revisar, de"
   else
-    voice=Samantha; text="Hello and welcome to the channel. [[slnc 1500]] Today we are going to cut the silences of a video."; generate="Generate"; both="In the picture and"; fixed="decided codec disc"
+    voice=Samantha; text="Hello and welcome to the channel. [[slnc 1500]] Today we are going to cut the silences of a video."; generate="Generate"; both="In the picture and"; fixed="decided codec disc"; unreviewed="Not reviewed, from"
   fi
   mkdir -p "$RUNNER_TEMP/voz"; spoken="$RUNNER_TEMP/voz/Con voz $language.mov"
   voiced "$voice" "$text" "$spoken" || failed=1
-  open -a "$app" "$spoken"; sleep 6
+  open -a "$app" "$spoken"; ready
   key 'keystroke "s"'; shot "$language-7-subtitulos-vacio"
   control pulsar AXButton "$generate" || { echo "No se han podido generar los subtítulos"; exit 1; }
   # La primera vez macOS descarga la voz.
@@ -118,7 +124,7 @@ SWIFT
   key 'key code 53'; quit
 
   # Silencios.
-  open -a "$app" "$video"; shot "$language-2-editor" 6
+  open -a "$app" "$video"; ready; shot "$language-2-editor"
   key 'keystroke "c"'; key 'keystroke "d"'; shot "$language-3-decisiones"
   # Marcar un tramo con el teclado, viendo el original.
   key 'keystroke "o"'; key 'keystroke "i"'; shot "$language-3b-marcado-original"

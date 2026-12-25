@@ -1,6 +1,6 @@
 # Tijera para Mac, etapa 2: subtítulos. Plan de construcción
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Generar subtítulos en el propio Mac, corregirlos en una lista viendo el vídeo, y exportarlos grabados en la imagen, en un `.srt` o de las dos formas.
 
