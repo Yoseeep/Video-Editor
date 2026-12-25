@@ -20,12 +20,12 @@ struct FixtureMaker {
                       transform: CGAffineTransform = .identity, codec: AVVideoCodecType = .h264,
                       beepAndFlashEvery interval: Int? = nil) async throws -> URL {
         let url = try folder().appending(path: "video.mov")
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        nonisolated(unsafe) let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        nonisolated(unsafe) let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: codec, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
         ])
         video.transform = transform
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
+        nonisolated(unsafe) let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: size.width, kCVPixelBufferHeightKey as String: size.height,
         ])
@@ -41,14 +41,13 @@ struct FixtureMaker {
         guard writer.startWriting() else { throw writer.error! }
         writer.startSession(atSourceTime: .zero)
 
-        let black = try pixels(size, 40), white = try pixels(size, 235)
-        let tone = try chunk(frequency: 440, amplitude: 0.25), beep = try chunk(frequency: 1_000, amplitude: 0.8)
-        let quiet = try chunk(frequency: 440, amplitude: 0)
+        nonisolated(unsafe) let black = try pixels(size, 40), white = try pixels(size, 235)
+        nonisolated(unsafe) let tone = try chunk(frequency: 440, amplitude: 0.25), beep = try chunk(frequency: 1_000, amplitude: 0.8)
+        nonisolated(unsafe) let quiet = try chunk(frequency: 440, amplitude: 0)
         let steps = Int((duration / step).rounded()), framesPerStep = max(1, fps / 10)
         let flashes = { @Sendable (index: Int) in interval.map { index % ($0 * 10) == 0 && index > 0 } ?? false }
 
         // Cada pista se escribe por su cuenta: si una esperase a la otra, un audio tardío bloquearía el vídeo.
-        nonisolated(unsafe) let (writer, video, adaptor, black, white, tone, beep, quiet) = (writer, video, adaptor, black, white, tone, beep, quiet)
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
                 for index in 0..<steps {
