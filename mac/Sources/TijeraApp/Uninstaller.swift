@@ -11,6 +11,20 @@ struct Uninstaller {
             .map { home.appending(path: "Library/\($0)") }
     }
 
+    /// Los informes que macOS guarda si la app se cierra de golpe. Están en carpetas compartidas con las demás apps,
+    /// así que se comprueba a quién pertenece cada uno.
+    var crashReports: [URL] {
+        func files(in folder: String) -> [URL] {
+            (try? FileManager.default.contentsOfDirectory(at: home.appending(path: "Library/\(folder)"), includingPropertiesForKeys: nil)) ?? []
+        }
+        let reports = (files(in: "Logs/DiagnosticReports") + files(in: "Logs/DiagnosticReports/Retired")).filter { file in
+            file.lastPathComponent.hasPrefix("Tijera-") && file.pathExtension == "ips"
+                && (try? String(contentsOf: file, encoding: .utf8))?.contains("\"bundleID\":\"\(bundleID)\"") == true
+        }
+        let records = files(in: "Application Support/CrashReporter").filter { $0.lastPathComponent.wholeMatch(of: /Tijera_[0-9A-F-]{36}\.plist/) != nil }
+        return reports + records
+    }
+
     /// Primero la app: si no se puede mover, por ejemplo porque se abrió desde el instalador, se pregunta antes de borrar nada.
     /// Devuelve `false` si al final no se ha quitado nada.
     @MainActor func run(moveApp: () async throws -> Void, removeDataAnyway: () -> Bool) async throws -> Bool {
@@ -24,7 +38,7 @@ struct Uninstaller {
     }
 
     func removeData() throws {
-        for path in paths where FileManager.default.fileExists(atPath: path.path) {
+        for path in paths + crashReports where FileManager.default.fileExists(atPath: path.path) {
             try FileManager.default.removeItem(at: path)
         }
     }
@@ -43,7 +57,7 @@ struct Uninstaller {
               [ -n "$domain" ] && /usr/bin/defaults delete "$domain" >/dev/null 2>&1
               rm -rf -- "$@"
             done
-            """#, "tijera", String(pid), forget] + paths.map(\.path)
+            """#, "tijera", String(pid), forget] + (paths + crashReports).map(\.path)
         try process.run()
     }
 

@@ -22,6 +22,6 @@ La tecla **?** enseña todos los atajos.
 
 ## Quitar
 
-En el menú **Tijera**, elige **Desinstalar Tijera…**. Borra los trabajos guardados, los ajustes y el conversor, y manda la app a la Papelera. Tus vídeos no se tocan.
+En el menú **Tijera**, elige **Desinstalar Tijera…**. Borra los trabajos guardados, los ajustes, el conversor y los informes de fallos de la app, y manda la app a la Papelera. Tus vídeos no se tocan.
 
 Si solo arrastras la app a la Papelera, sus datos se quedan en tu carpeta Biblioteca.

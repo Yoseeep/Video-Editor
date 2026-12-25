@@ -26,6 +26,8 @@ final class TimelineNSView: NSView {
     var onGeometry: ((TimelineGeometry) -> Void)?
     private(set) var geometry = TimelineGeometry(duration: 0, width: 1, zoom: 1, offset: 0)
     private var segments: [Segment] = [], selection: UUID?, marked: TimeRange?, envelope: LevelEnvelope?
+    private var lastAdopted: TimelineGeometry?
+    private var sent: [TimelineGeometry] = []
     private var position = 0.0
     private var skipsCuts = false
     private var drag: Drag?
@@ -51,7 +53,15 @@ final class TimelineNSView: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
+    /// Posición que manda la ventana. Las que vienen de un gesto de esta vista llegan tarde y no deben deshacer los siguientes.
     func adopt(_ new: TimelineGeometry) {
+        guard new != lastAdopted else { return }
+        lastAdopted = new
+        if let index = sent.firstIndex(of: new) {
+            sent.removeFirst(index + 1)
+            return
+        }
+        sent = []
         guard new.zoom != geometry.zoom || new.offset != geometry.offset else { return }
         geometry = TimelineGeometry(duration: geometry.duration, width: bounds.width, zoom: new.zoom, offset: new.offset)
         refresh()
@@ -95,6 +105,7 @@ final class TimelineNSView: NSView {
     private func setGeometry(_ new: TimelineGeometry) {
         guard new != geometry else { return }
         geometry = new
+        sent.append(new)
         onGeometry?(new)
         refresh()
     }
