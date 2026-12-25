@@ -69,11 +69,11 @@ private actor Gate {
     }
 
     @Test func verticalVideoGetsShorterCaptions() async throws {
-        let words = (0..<12).map { Word(text: "palabra", range: r(Double($0) * 0.3, Double($0) * 0.3 + 0.3)) }
+        let words = (0..<10).map { Word(text: "palabra", range: r(Double($0) * 0.3, Double($0) * 0.3 + 0.3)) }
         let (wide, _) = try await opened { _, _, _ in words }
         let (tall, _) = try await opened({ _, _, _ in words }, size: CGSize(width: 90, height: 160))
         for model in [wide, tall] { model.generateCaptions(); await model.settleCaptions() }
-        #expect(texts(tall).count > texts(wide).count)
+        #expect(texts(wide).count == 1 && texts(tall).count == 2)
     }
 
     @Test func oneUndoForCutsAndCaptions() async throws {

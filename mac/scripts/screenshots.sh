@@ -58,7 +58,7 @@ SCRIPT
 
 # Un vídeo con voz en cada idioma: la demostración con una frase de `say` como sonido.
 voiced() { # <voz> <texto> <salida>
-  say -v "$1" -o "$RUNNER_TEMP/voz.aiff" "$2"
+  say -v "$1" --data-format=LEI16@48000 -o "$RUNNER_TEMP/voz.wav" "$2"
   cat > "$RUNNER_TEMP/unir.swift" <<'SWIFT'
 import AVFoundation
 let a = CommandLine.arguments, mix = AVMutableComposition()
@@ -67,9 +67,9 @@ for (path, type) in [(a[1], AVMediaType.video), (a[2], .audio)] {
     let range = try await track.load(.timeRange)
     try mix.addMutableTrack(withMediaType: type, preferredTrackID: 0)!.insertTimeRange(range, of: track, at: .zero)
 }
-try await AVAssetExportSession(asset: mix, presetName: AVAssetExportPresetHighestQuality)!.export(to: URL(filePath: a[3]), as: .mp4)
+try await AVAssetExportSession(asset: mix, presetName: AVAssetExportPresetPassthrough)!.export(to: URL(filePath: a[3]), as: .mov)
 SWIFT
-  swift "$RUNNER_TEMP/unir.swift" "$video" "$RUNNER_TEMP/voz.aiff" "$3"
+  swift "$RUNNER_TEMP/unir.swift" "$video" "$RUNNER_TEMP/voz.wav" "$3"
 }
 
 for language in es en; do
@@ -133,7 +133,7 @@ SCRIPT
   else
     voice=Samantha; text="Hello and welcome to the channel. [[slnc 1500]] Today we are going to cut the silences of a video."; generate="Generate"; both="In the picture and"; fixed="decided codec disc"
   fi
-  mkdir -p "$RUNNER_TEMP/voz"; spoken="$RUNNER_TEMP/voz/Con voz $language.mp4"
+  mkdir -p "$RUNNER_TEMP/voz"; spoken="$RUNNER_TEMP/voz/Con voz $language.mov"
   voiced "$voice" "$text" "$spoken" || failed=1
   open -a "$app" "$spoken"; sleep 6
   key 'keystroke "s"'; shot "$language-7-subtitulos-vacio"
