@@ -6,6 +6,14 @@ import Synchronization
 enum StallGuard {
     struct Stalled: Error {}
 
+    private final class LastProgress: Sendable {
+        private let state = Mutex((value: -1.0, time: ContinuousClock.now))
+        var age: Duration { state.withLock { ContinuousClock.now - $0.time } }
+        func update(_ value: Double) {
+            state.withLock { if value != $0.value { $0 = (value, .now) } }
+        }
+    }
+
     static func run<T: Sendable>(limit: Duration, attempts: Int,
                                  _ operation: @escaping @Sendable (_ progress: @escaping @Sendable (Double) -> Void) async throws -> T) async throws -> T {
         for attempt in 1...attempts {
@@ -19,14 +27,12 @@ enum StallGuard {
     }
 
     private static func once<T: Sendable>(limit: Duration, _ operation: @escaping @Sendable (@escaping @Sendable (Double) -> Void) async throws -> T) async throws -> T {
-        let last = Mutex((value: -1.0, time: ContinuousClock.now))
+        let last = LastProgress()
         // No se usa un grupo de tareas porque esperaría a la operación parada, que puede ignorar la cancelación.
         let (results, sink) = AsyncStream.makeStream(of: Result<T, any Error>.self, bufferingPolicy: .bufferingOldest(1))
         let work = Task {
             do {
-                sink.yield(.success(try await operation { value in
-                    last.withLock { if value != $0.value { $0 = (value, .now) } }
-                }))
+                sink.yield(.success(try await operation { last.update($0) }))
             } catch {
                 sink.yield(.failure(error))
             }
@@ -34,7 +40,7 @@ enum StallGuard {
         let watch = Task {
             while !Task.isCancelled {
                 try await Task.sleep(for: min(limit / 4, .seconds(1)))
-                if last.withLock({ ContinuousClock.now - $0.time }) > limit { sink.yield(.failure(Stalled())) }
+                if last.age > limit { sink.yield(.failure(Stalled())) }
             }
         }
         defer {
