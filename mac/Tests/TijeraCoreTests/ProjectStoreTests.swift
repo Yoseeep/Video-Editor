@@ -1,0 +1,63 @@
+import Foundation
+import Testing
+@testable import TijeraCore
+
+@Suite final class ProjectStoreTests {
+    let root = FileManager.default.temporaryDirectory.appending(path: "tijera-\(UUID().uuidString)")
+    deinit { try? FileManager.default.removeItem(at: root) }
+
+    private func project(_ path: String, minutesAgo: Double = 0) -> Project {
+        var review = ReviewState(duration: 10)
+        review.addManualCut(TimeRange(start: 1, end: 2))
+        return Project(sourcePath: path, bookmark: Data([1, 2]), settings: SilenceSettings(thresholdDB: -40), review: review,
+                       updatedAt: Date(timeIntervalSince1970: 1_000_000 - minutesAgo * 60))
+    }
+
+    @Test func roundTripsProject() throws {
+        let store = ProjectStore(root: root), original = project("/v/a.mp4")
+        try store.save(original)
+        let loaded = try store.load(original.id)
+        #expect(loaded == original)
+        #expect(loaded.version == 1)
+    }
+
+    @Test func listsNewestFirstWithSize() throws {
+        let store = ProjectStore(root: root), old = project("/v/a.mp4", minutesAgo: 5), new = project("/v/b.mp4")
+        try store.save(old)
+        try store.save(new)
+        try Data(count: 5_000).write(to: store.folder(for: old.id).appending(path: "convertido.mov"))
+        let list = store.list()
+        #expect(list.map(\.project.id) == [new.id, old.id])
+        #expect(list[1].bytes > 5_000)
+        #expect(list[0].bytes > 0 && list[0].bytes < 5_000)
+    }
+
+    @Test func deleteRemovesWholeFolder() throws {
+        let store = ProjectStore(root: root), p = project("/v/a.mp4")
+        try store.save(p)
+        try store.delete(p.id)
+        #expect(!FileManager.default.fileExists(atPath: store.folder(for: p.id).path))
+        #expect(store.list().isEmpty)
+    }
+
+    @Test func corruptProjectIsSkippedInList() throws {
+        let store = ProjectStore(root: root), good = project("/v/a.mp4"), bad = project("/v/b.mp4")
+        try store.save(good)
+        try store.save(bad)
+        let file = store.folder(for: bad.id).appending(path: "project.json")
+        try Data("{".utf8).write(to: file)
+        #expect(store.list().map(\.project.id) == [good.id])
+        #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func findsWorkForSameVideo() throws {
+        let store = ProjectStore(root: root), p = project("/v/a.mp4")
+        try store.save(p)
+        #expect(store.find(sourcePath: "/v/a.mp4")?.id == p.id)
+        #expect(store.find(sourcePath: "/v/otro.mp4") == nil)
+    }
+
+    @Test func emptyStoreListsNothing() {
+        #expect(ProjectStore(root: root).list().isEmpty)
+    }
+}
