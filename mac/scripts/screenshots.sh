@@ -37,6 +37,9 @@ on run {action_, role_, label_}
       end if
       if matches and label_ is not "-" then
         set matches to false
+        try
+          if (name of element as text) starts with label_ then set matches to true
+        end try
         repeat with attribute_ in {"AXDescription", "AXTitle", "AXHelp"}
           try
             set text_ to (value of attribute (contents of attribute_) of element) as text
@@ -85,6 +88,36 @@ SWIFT
   osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $([ $language = en ] && echo true || echo false)"
   open "$app"; shot "$language-1-inicio" 4
   quit
+
+  # Subtítulos: generar, corregir escribiendo letras que también son atajos, y exportar de las dos formas.
+  if [ $language = es ]; then
+    voice=Mónica; text="Hola, bienvenidos al canal. [[slnc 1500]] Hoy vamos a cortar los silencios de un vídeo."; generate="Generar"; both="En la imagen y"; fixed="cada día cocido"
+  else
+    voice=Samantha; text="Hello and welcome to the channel. [[slnc 1500]] Today we are going to cut the silences of a video."; generate="Generate"; both="In the picture and"; fixed="decided codec disc"
+  fi
+  mkdir -p "$RUNNER_TEMP/voz"; spoken="$RUNNER_TEMP/voz/Con voz $language.mov"
+  voiced "$voice" "$text" "$spoken" || failed=1
+  open -a "$app" "$spoken"; sleep 6
+  key 'keystroke "s"'; shot "$language-7-subtitulos-vacio"
+  control pulsar AXButton "$generate" || { echo "No se han podido generar los subtítulos"; exit 1; }
+  # La primera vez macOS descarga la voz.
+  for try in $(seq 1 30); do sleep 3; control enfocar AXTextArea - 2>/dev/null >&2 && break; control enfocar AXTextField - 2>/dev/null >&2 && break; done
+  sleep 1; shot "$language-8-subtitulos"
+  # ⌘Z dentro del campo deshace lo escrito, no un corte.
+  key 'keystroke "borrador"'; sleep 1; key 'keystroke "z" using command down'; shot "$language-8b-deshacer-escritura" 1
+  key 'keystroke "a" using command down'; key "keystroke \"$fixed\""; shot "$language-9-escribiendo" 1
+  key 'key code 36'; sleep 1
+  key 'keystroke "e" using command down'; sleep 2
+  control pulsar AXPopUpButton - ; sleep 1; key 'key code 125'; key 'key code 125'; key 'key code 36'; shot "$language-10-exportar"
+  key 'key code 36'; sleep 2
+  for try in 1 2 3 4; do key 'key code 36'; sleep 4; ls "$RUNNER_TEMP"/voz/*.srt 2>/dev/null | grep -q "Con voz $language" && break; done
+  sleep 3; shot "$language-11-exportado"
+  srt=$(ls "$RUNNER_TEMP"/voz/*.srt 2>/dev/null | grep "Con voz $language")
+  [ -n "$srt" ] && { echo "== $srt"; cat "$srt"; }
+  grep -q "$fixed" "${srt:-/dev/null}" 2>/dev/null || { echo "No se ha guardado la corrección en el .srt ($language)"; failed=1; }
+  key 'key code 53'; quit
+
+  # Silencios.
   open -a "$app" "$video"; shot "$language-2-editor" 6
   key 'keystroke "c"'; key 'keystroke "d"'; shot "$language-3-decisiones"
   # Marcar un tramo con el teclado, viendo el original.
@@ -133,34 +166,6 @@ SCRIPT
     [ "$(ls "$RUNNER_TEMP"/*.mp4 | wc -l)" -gt "$before" ] && break
   done
   shot "$language-6-exportado"
-  key 'key code 53'; quit
-
-  # Subtítulos: generar, corregir escribiendo letras que también son atajos, y exportar de las dos formas.
-  if [ $language = es ]; then
-    voice=Mónica; text="Hola, bienvenidos al canal. [[slnc 1500]] Hoy vamos a cortar los silencios de un vídeo."; generate="Generar"; both="En la imagen y"; fixed="cada día cocido"
-  else
-    voice=Samantha; text="Hello and welcome to the channel. [[slnc 1500]] Today we are going to cut the silences of a video."; generate="Generate"; both="In the picture and"; fixed="decided codec disc"
-  fi
-  mkdir -p "$RUNNER_TEMP/voz"; spoken="$RUNNER_TEMP/voz/Con voz $language.mov"
-  voiced "$voice" "$text" "$spoken" || failed=1
-  open -a "$app" "$spoken"; sleep 6
-  key 'keystroke "s"'; shot "$language-7-subtitulos-vacio"
-  control pulsar AXButton "$generate" || failed=1
-  # La primera vez macOS descarga la voz.
-  for try in $(seq 1 30); do sleep 3; control enfocar AXTextArea - 2>/dev/null >&2 && break; control enfocar AXTextField - 2>/dev/null >&2 && break; done
-  sleep 1; shot "$language-8-subtitulos"
-  # ⌘Z dentro del campo deshace lo escrito, no un corte.
-  key 'keystroke "borrador"'; sleep 1; key 'keystroke "z" using command down'; shot "$language-8b-deshacer-escritura" 1
-  key 'keystroke "a" using command down'; key "keystroke \"$fixed\""; shot "$language-9-escribiendo" 1
-  key 'key code 36'; sleep 1
-  key 'keystroke "e" using command down'; sleep 2
-  control pulsar AXPopUpButton - ; sleep 1; key 'key code 125'; key 'key code 125'; key 'key code 36'; shot "$language-10-exportar"
-  key 'key code 36'; sleep 2
-  for try in 1 2 3 4; do key 'key code 36'; sleep 4; ls "$RUNNER_TEMP"/voz/*.srt 2>/dev/null | grep -q "Con voz $language" && break; done
-  sleep 3; shot "$language-11-exportado"
-  srt=$(ls "$RUNNER_TEMP"/voz/*.srt 2>/dev/null | grep "Con voz $language")
-  [ -n "$srt" ] && { echo "== $srt"; cat "$srt"; }
-  grep -q "$fixed" "${srt:-/dev/null}" 2>/dev/null || { echo "No se ha guardado la corrección en el .srt ($language)"; failed=1; }
   key 'key code 53'; quit
 }
 
