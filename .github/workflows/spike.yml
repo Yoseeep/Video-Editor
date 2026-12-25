@@ -1,0 +1,26 @@
+name: Prueba aislador
+on:
+  push:
+    paths: ['spikes/**', '.github/workflows/spike.yml']
+permissions:
+  contents: read
+jobs:
+  spike:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir out; say -v '?' | grep es_ || true
+          s() { say -v "$1" --file-format=WAVE --data-format=LEF32@48000 -o "out/$2.wav" "$3"; }
+          s Mónica frase1 "Hola, hoy quiero enseñaros cómo edito mis vídeos." || s Paulina frase1 "Hola, hoy quiero enseñaros cómo edito mis vídeos."
+          V=Mónica; say -v Mónica -o /tmp/x.aiff a || V=Paulina
+          s $V frase2 "Primero abro la grabación y busco los silencios."
+          s $V frase3 "Después reviso cada corte antes de exportar."
+          s Samantha fondo1 "The meeting starts at ten and everybody should bring the report with them please."
+          s Daniel fondo2 "I was walking down the street yesterday when I saw a very strange thing happen."
+          s Karen fondo3 "Could you pass me the salt, the soup needs a little more flavour I think."
+          swiftc -O spikes/voice-isolation/main.swift -o spike && ./spike out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: voces, path: out }
