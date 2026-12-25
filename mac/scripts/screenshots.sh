@@ -27,11 +27,30 @@ for language in es en; do
   # Marcar un tramo con el teclado, viendo el original.
   key 'keystroke "o"'; key 'keystroke "i"'; shot "$language-3b-marcado-original"
   key 'key code 53'; key 'keystroke "o"'; shot "$language-3c-deseleccionado" 1
-  # Ampliar con el botón, con un silencio elegido que queda fuera de la vista.
-  key 'key code 126'; key 'key code 126'; key 'key code 126'
-  for step in 1 2 3 4; do key "tell process \"Tijera\" to click (first button of group 1 of window 1 whose description is \"$([ $language = es ] && echo Acercar || echo "Zoom in")\")"; done
+  # Ampliar con un tramo elegido lejos de la reproducción, para que quede fuera de la vista.
+  key 'keystroke "i"'
+  osascript -e 'tell application "System Events" to keystroke space'; sleep 5; osascript -e 'tell application "System Events" to keystroke space'
+  osascript - "$([ $language = es ] && echo Acercar || echo "Zoom in")" <<'SCRIPT' || { echo "No se ha podido ampliar"; failed=1; }
+on run {wanted}
+  tell application "System Events" to tell process "Tijera"
+    repeat with element in (entire contents of window 1)
+      try
+        if role of element is "AXButton" and description of element is wanted then
+          repeat 4 times
+            click element
+            delay 0.3
+          end repeat
+          return "Ampliado"
+        end if
+      end try
+    end repeat
+  end tell
+  error "no está el botón"
+end run
+SCRIPT
   shot "$language-3d-ampliado" 1
   pgrep -x Tijera >/dev/null || { echo "La app se ha cerrado al ampliar"; failed=1; }
+  key 'key code 53'
   key 'keystroke "?"'; shot "$language-4-atajos" 1
   key 'key code 53'; key 'keystroke "e" using command down'; shot "$language-5-exportar"
   before=$(ls "$RUNNER_TEMP"/*.mp4 | wc -l)
