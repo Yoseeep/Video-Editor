@@ -20,7 +20,7 @@ private func expect(_ found: [TimeRange], _ expected: [TimeRange]) {
     }
 }
 
-@Suite struct AudioAnalyzerTests {
+@Suite(.timeLimit(.minutes(4))) struct AudioAnalyzerTests {
     @Test func detectsKnownSilencesInRealFile() async throws {
         expect(try await silences(in: FixtureMaker.video(duration: 10, silences: [r(2, 3), r(6, 8)])), [r(2, 3), r(6, 8)])
     }

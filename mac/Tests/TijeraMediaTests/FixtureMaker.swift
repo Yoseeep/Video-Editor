@@ -45,23 +45,37 @@ struct FixtureMaker {
         let tone = try chunk(frequency: 440, amplitude: 0.25), beep = try chunk(frequency: 1_000, amplitude: 0.8)
         let quiet = try chunk(frequency: 440, amplitude: 0)
         let steps = Int((duration / step).rounded()), framesPerStep = max(1, fps / 10)
-        for index in 0..<steps {
-            let flash = interval.map { index % ($0 * 10) == 0 && index > 0 } ?? false
-            for frame in 0..<framesPerStep {
-                try await ready(video, writer)
-                adaptor.append(flash ? white : black, withPresentationTime: CMTime(value: CMTimeValue(index * framesPerStep + frame), timescale: CMTimeScale(framesPerStep * 10)))
+        let flashes = { @Sendable (index: Int) in interval.map { index % ($0 * 10) == 0 && index > 0 } ?? false }
+
+        // Cada pista se escribe por su cuenta: si una esperase a la otra, un audio tardío bloquearía el vídeo.
+        nonisolated(unsafe) let (writer, video, adaptor, black, white, tone, beep, quiet) = (writer, video, adaptor, black, white, tone, beep, quiet)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                for index in 0..<steps {
+                    for frame in 0..<framesPerStep {
+                        try await ready(video, writer)
+                        adaptor.append(flashes(index) ? white : black, withPresentationTime: CMTime(value: CMTimeValue(index * framesPerStep + frame), timescale: CMTimeScale(framesPerStep * 10)))
+                    }
+                }
+                video.markAsFinished()
             }
-            let time = Double(index) * step + step / 2
-            guard time >= audioOffset else { continue }
             for track in audio {
-                let silent = track.silences.contains { $0.start < time && time < $0.end }
-                let source = flash ? beep : (silent || interval != nil ? quiet : tone)
-                try await ready(track.input, writer)
-                track.input.append(try sample(source, at: index))
+                nonisolated(unsafe) let input = track.input
+                let silences = track.silences
+                group.addTask {
+                    for index in 0..<steps {
+                        let time = Double(index) * step + step / 2
+                        guard time >= audioOffset else { continue }
+                        let silent = silences.contains { $0.start < time && time < $0.end }
+                        let source = flashes(index) ? beep : (silent || interval != nil ? quiet : tone)
+                        try await ready(input, writer)
+                        input.append(try sample(source, at: index))
+                    }
+                    input.markAsFinished()
+                }
             }
+            try await group.waitForAll()
         }
-        video.markAsFinished()
-        audio.forEach { $0.input.markAsFinished() }
         writer.endSession(atSourceTime: CMTime(value: CMTimeValue(steps), timescale: 10))
         await writer.finishWriting()
         if let error = writer.error { throw error }

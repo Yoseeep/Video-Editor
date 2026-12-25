@@ -4,13 +4,17 @@ on:
     paths: ['mac/**', 'shared/**', '.github/workflows/mac.yml']
 permissions:
   contents: read
-concurrency:
-  group: mac-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   tests:
+    name: Pruebas (${{ matrix.suite }})
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 10
+    # Las pruebas se escriben antes que el código. Un commit con [rojo] espera que fallen y no avisa por correo.
+    continue-on-error: ${{ contains(github.event.head_commit.message, '[rojo]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [TijeraCoreTests, AudioAnalyzerTests, ExporterTests]
     steps:
       - uses: actions/checkout@v4
-      - run: swift test --package-path mac
+      - run: swift test --package-path mac --filter ${{ matrix.suite }}

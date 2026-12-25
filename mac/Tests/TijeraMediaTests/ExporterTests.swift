@@ -67,7 +67,7 @@ private func flashesAndBeeps(_ asset: AVAsset) async throws -> (flashes: [Double
     return (flashes, beeps)
 }
 
-@Suite struct ExporterTests {
+@Suite(.timeLimit(.minutes(4))) struct ExporterTests {
     @Test func noCutsKeepsDuration() async throws {
         let result = try await export(FixtureMaker.video(duration: 5), cuts: [])
         #expect(abs(try await result.load(.duration).seconds - 5) < 0.1)
