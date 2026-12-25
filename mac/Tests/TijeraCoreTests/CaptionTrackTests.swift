@@ -1,0 +1,110 @@
+import Foundation
+import Testing
+@testable import TijeraCore
+
+private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end: b) }
+
+@Suite struct CaptionTrackTests {
+    /// «uno dos tres» de 1 a 4 s y «cuatro cinco» de 6 a 8 s: un segundo por palabra.
+    private var track = CaptionTrack(language: "es-ES", captions: CaptionBuilder.build(spoken("uno dos tres", from: 1, each: 1) + spoken("cuatro cinco", from: 6, each: 1)))
+    private var first: UUID { track.captions[0].id }
+    private var second: UUID { track.captions[1].id }
+
+    private func shown(_ cuts: TimeRange..., duration: Double = 10) -> [ShownCaption] {
+        track.shown(in: CutMap(duration: duration, cuts: cuts))
+    }
+
+    @Test func wordsInsideACutDisappear() {
+        #expect(shown(r(2, 3)).map(\.text) == ["uno tres", "cuatro cinco"])
+        #expect(shown(r(0.5, 4.5)).map(\.text) == ["cuatro cinco"])
+    }
+
+    @Test func partlyCutWordStays() {
+        #expect(shown(r(2.2, 3)).map(\.text)[0] == "uno dos tres")
+        #expect(shown(r(2.005, 3)).map(\.text)[0] == "uno tres")
+    }
+
+    @Test mutating func correctedTextSurvivesAPartialCut() {
+        track.setText(first, "Un, dos, tres")
+        #expect(shown(r(2, 4)).map(\.text)[0] == "Un, dos, tres")
+        #expect(shown(r(2, 4))[0].range == r(1, 2))
+        #expect(shown(r(1, 4)).map(\.text) == ["cuatro cinco"])
+    }
+
+    @Test func undoingTheCutBringsEverythingBack() {
+        let before = shown()
+        _ = shown(r(0, 9))
+        #expect(shown() == before && before.map(\.text) == ["uno dos tres", "cuatro cinco"])
+    }
+
+    @Test func timesFollowTheCuts() {
+        #expect(shown().map(\.range) == [r(1, 4), r(6, 8)])
+        #expect(shown(r(0, 1)).map(\.range) == [r(0, 3), r(5, 7)])
+        #expect(shown(r(2, 3)).map(\.range) == [r(1, 3), r(5, 7)])
+    }
+
+    @Test func shortCaptionsLastOneSecond() {
+        let words = [Word(text: "Sí.", range: r(1, 1.2)), Word(text: "No.", range: r(1.5, 1.7)), Word(text: "Fin.", range: r(4.5, 4.7))]
+        let track = CaptionTrack(language: "es-ES", captions: CaptionBuilder.build(words))
+        #expect(track.shown(in: CutMap(duration: 5, cuts: [])).map(\.range) == [r(1, 1.5), r(1.5, 2.5), r(4.5, 5)])
+    }
+
+    @Test mutating func splitAutomaticByWords() {
+        track.split(first, at: 2.6)
+        #expect(track.captions.map(\.text) == ["uno dos", "tres", "cuatro cinco"])
+        #expect(track.captions.map(\.range) == [r(1, 3), r(3, 4), r(6, 8)])
+        #expect(!track.hasCorrections)
+    }
+
+    @Test mutating func splitCorrectedByProportion() {
+        track.setText(first, "aaaa bbbb cccc dddd")
+        track.split(first, at: 2.5)
+        #expect(track.captions.map(\.text) == ["aaaa bbbb", "cccc dddd", "cuatro cinco"])
+        #expect(track.captions.map(\.range) == [r(1, 2.5), r(2.5, 4), r(6, 8)])
+        #expect(track.captions[1].correctedText != nil)
+    }
+
+    @Test mutating func splitAtTheEdgeDoesNothing() {
+        let before = track
+        for time in [0, 1, 1.2, 3.9, 4, 7.9] { track.split(first, at: time) }
+        #expect(track == before)
+        track.setText(first, "sola")
+        let corrected = track
+        track.split(first, at: 2.5)
+        #expect(track == corrected)
+    }
+
+    @Test mutating func mergeKeepsCorrections() {
+        track.merge(second)
+        #expect(track.captions.count == 2)
+        track.setText(second, "cuatro y cinco")
+        track.merge(first)
+        #expect(track.captions.map(\.text) == ["uno dos tres cuatro y cinco"])
+        #expect(track.captions[0].range == r(1, 8) && track.hasCorrections)
+    }
+
+    @Test mutating func mergedAutomaticKeepsFollowingWords() {
+        track.merge(first)
+        #expect(!track.hasCorrections)
+        #expect(shown(r(2, 7)).map(\.text) == ["uno cinco"])
+    }
+
+    @Test mutating func editedTimesStayBetweenNeighbours() {
+        track.setRange(first, r(0.5, 7))
+        #expect(track.captions[0].range == r(0.5, 6) && track.hasCorrections)
+        track.setRange(second, r(9, 8))
+        #expect(track.captions[1].range == r(6, 8))
+    }
+
+    @Test mutating func emptyTextRemoves() {
+        track.setText(first, "  \n ")
+        #expect(track.captions.map(\.text) == ["cuatro cinco"])
+        track.remove(first)
+        #expect(track.captions.isEmpty)
+    }
+
+    @Test mutating func sameTextIsNotACorrection() {
+        track.setText(first, " uno dos  tres\n")
+        #expect(!track.hasCorrections)
+    }
+}
