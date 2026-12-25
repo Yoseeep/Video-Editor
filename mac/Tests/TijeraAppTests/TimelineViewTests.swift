@@ -1,6 +1,7 @@
 import AppKit
 import Testing
 import TijeraCore
+import Foundation
 @testable import TijeraApp
 
 @MainActor @Suite struct TimelineViewTests {
@@ -30,5 +31,81 @@ import TijeraCore
         view.adopt(TimelineGeometry(duration: 100, width: 1_000, zoom: 2, offset: 0))
         let first = try #require(view.accessibilityChildren()?.first as? NSAccessibilityElement)
         #expect(abs(first.accessibilityFrameInParentSpace().width - 200) < 1)
+    }
+}
+
+/// El ratón sobre la línea de tiempo, con un vídeo de 10 s y silencios en 2–3 y 6–8. Cada segundo mide 100 puntos.
+@MainActor @Suite(.timeLimit(.minutes(2))) final class TimelineMouseTests {
+    private let view = TimelineNSView(frame: NSRect(x: 0, y: 0, width: 1_000, height: 100))
+    private let model = EditorModel(store: ProjectStore(root: FileManager.default.temporaryDirectory.appending(path: "tijera-raton-\(UUID().uuidString)")),
+                                    converterFolder: FileManager.default.temporaryDirectory)
+
+    private func open() async throws {
+        await model.open(try await FixtureMaker.video(duration: 10, silences: [TimeRange(start: 2, end: 3), TimeRange(start: 6, end: 8)]))
+        view.model = model
+        refresh()
+    }
+
+    private func refresh() {
+        view.update(segments: model.review.segments, selection: model.selection, marked: model.markedRange, envelope: model.envelope,
+                    duration: model.review.duration, position: model.position, skipsCuts: true)
+    }
+
+    private func drag(_ points: Double...) throws {
+        func event(_ type: NSEvent.EventType, _ x: Double) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 50), modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                            context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        view.mouseDown(with: try event(.leftMouseDown, points[0]))
+        for x in points.dropFirst() { view.mouseDragged(with: try event(.leftMouseDragged, x)) }
+        view.mouseUp(with: try event(.leftMouseUp, points[points.count - 1]))
+        refresh()
+    }
+
+    private func isClose(_ range: TimeRange?, _ start: Double, _ end: Double) -> Bool {
+        range.map { abs($0.start - start) < 0.03 && abs($0.end - end) < 0.03 } ?? false
+    }
+
+    @Test func markedRangeCanBeMovedAndStretched() async throws {
+        try await open()
+        try drag(350, 400, 450)
+        #expect(isClose(model.markedRange, 3.5, 4.5))
+        try drag(400, 450, 500) // desde el centro
+        #expect(isClose(model.markedRange, 4.5, 5.5))
+        try drag(450, 420, 400) // borde izquierdo
+        #expect(isClose(model.markedRange, 4, 5.5))
+        try drag(550, 590) // borde derecho
+        #expect(isClose(model.markedRange, 4, 5.9))
+        #expect(model.review.cuts.isEmpty)
+    }
+
+    @Test func clickingOutsideDeselects() async throws {
+        try await open()
+        try drag(350, 450)
+        try drag(500)
+        #expect(model.markedRange == nil && model.selection == nil)
+        #expect(abs(model.position - 5) < 0.02)
+    }
+
+    @Test func silenceCanBeMovedButNotOverItsNeighbour() async throws {
+        try await open()
+        let before = model.review.segments
+        try drag(700, 750)
+        #expect(isClose(model.review.segments[1].range, before[1].range.start + 0.5, before[1].range.end + 0.5))
+        try drag(750, 400, 100)
+        #expect(isClose(model.review.segments[1].range, before[0].range.end, before[0].range.end + before[1].range.duration))
+        #expect(model.review.segments[0] == before[0])
+        model.perform(.undo)
+        model.perform(.undo)
+        #expect(model.review.segments.map(\.range) == before.map(\.range))
+    }
+
+    @Test func shakyClickOnlySelects() async throws {
+        try await open()
+        let before = model.review.segments
+        try drag(700, 701, 700)
+        try drag(250, 251)
+        #expect(model.review.segments == before)
+        #expect(model.selection == before[0].id)
     }
 }
