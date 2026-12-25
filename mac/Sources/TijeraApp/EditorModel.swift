@@ -360,9 +360,13 @@ final class EditorModel {
     }
 
     func close() async {
-        saveTask?.cancel()
         previewTask?.cancel()
         player.pause()
+        saveNow()
+    }
+
+    func saveNow() {
+        saveTask?.cancel()
         save()
     }
 

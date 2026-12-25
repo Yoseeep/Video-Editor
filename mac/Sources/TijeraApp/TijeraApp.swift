@@ -1,8 +1,76 @@
 import SwiftUI
+import TijeraCore
+import UniformTypeIdentifiers
+
+/// Lo que comparten todas las ventanas.
+@MainActor
+final class AppServices {
+    static let bundleID = "io.github.yoseeep.tijera"
+    static let shared = AppServices()
+
+    let folder = URL.applicationSupportDirectory.appending(path: bundleID, directoryHint: .isDirectory)
+    var store: ProjectStore { ProjectStore(root: folder.appending(path: "Trabajos", directoryHint: .isDirectory)) }
+    var converterFolder: URL { folder.appending(path: "Conversor", directoryHint: .isDirectory) }
+    var openWindow: ((URL) -> Void)?
+
+    func open(_ url: URL) { openWindow?(url) }
+
+    static func askForVideo() -> URL? {
+        let panel = NSOpenPanel()
+        // Algunos formatos, como MKV, no tienen un tipo conocido en macOS: se permite cualquier archivo.
+        panel.allowsOtherFileTypes = true
+        panel.canChooseDirectories = false
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+}
 
 @main
 struct TijeraApp: App {
     var body: some Scene {
-        WindowGroup { Text(verbatim: "Tijera") }
+        WindowGroup(for: URL.self) { $url in
+            EditorView(services: .shared, initial: url)
+                .modifier(WindowOpener())
+        }
+        .defaultSize(width: 1_080, height: 760)
+        .commands { EditorCommands() }
+    }
+}
+
+private struct WindowOpener: ViewModifier {
+    @Environment(\.openWindow) private var openWindow
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { AppServices.shared.openWindow = { openWindow(value: $0) } }
+            .onOpenURL { AppServices.shared.open($0) }
+    }
+}
+
+private struct EditorCommands: Commands {
+    @FocusedValue(\.editor) private var model
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button(L("button.open")) { if let url = AppServices.askForVideo() { AppServices.shared.open(url) } }
+                .keyboardShortcut("o")
+            item(.export)
+        }
+        CommandGroup(replacing: .undoRedo) {
+            item(.undo)
+            item(.redo)
+        }
+        CommandMenu(L("menu.edit")) {
+            // Los atajos de una tecla los atiende la ventana; aquí se muestran junto al nombre.
+            ForEach([AppCommand.playPause, .previous, .next, .cut, .keep, .cutAll, .markRange, .previewJoin, .toggleOriginal, .showShortcuts]) { command in
+                Button("\(command.title)  (\(command.keyLabel))") { model?.perform(command) }
+                    .disabled(model?.isEnabled(command) != true)
+            }
+        }
+    }
+
+    private func item(_ command: AppCommand) -> some View {
+        Button(command.title) { model?.perform(command) }
+            .keyboardShortcut(KeyEquivalent(command.key.character), modifiers: command.key.shift ? [.command, .shift] : .command)
+            .disabled(model?.isEnabled(command) != true)
     }
 }

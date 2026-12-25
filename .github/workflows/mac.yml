@@ -18,3 +18,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift test --package-path mac --filter ${{ matrix.suite }}
+
+  app:
+    name: App y capturas
+    runs-on: macos-26
+    timeout-minutes: 12
+    continue-on-error: ${{ contains(github.event.head_commit.message, '[rojo]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: mac/scripts/bundle.sh out
+      - name: Capturas
+        run: mac/scripts/screenshots.sh out/Tijera.app capturas
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: capturas, path: capturas }

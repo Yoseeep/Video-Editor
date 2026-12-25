@@ -1,0 +1,103 @@
+import SwiftUI
+import TijeraCore
+
+/// Lo que se puede hacer con el tramo seleccionado y con el vídeo entero.
+struct SegmentBar: View {
+    @Bindable var model: EditorModel
+    @State private var showsAdvanced = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                status
+                Spacer(minLength: 12)
+                if model.markedRange != nil {
+                    CommandButton(command: .markRange, model: model, tint: .red)
+                } else {
+                    CommandButton(command: .previewJoin, model: model)
+                    CommandButton(command: .cut, model: model, tint: .red)
+                    CommandButton(command: .keep, model: model, tint: .green)
+                }
+            }
+            HStack(spacing: 10) {
+                if model.envelope != nil { sensitivity }
+                CommandButton(command: .cutAll, model: model)
+                Spacer(minLength: 12)
+                Text(model.outputDuration > 0
+                     ? L("editor.duration", formatTime(model.review.duration, tenths: false), formatTime(model.outputDuration, tenths: false))
+                     : L("editor.nothingLeft"))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                CommandButton(command: .export, model: model)
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        if let marked = model.markedRange {
+            Text(L("editor.marked", formatTime(marked.start), formatTime(marked.end))).monospacedDigit()
+        } else if let segment = model.selectedSegment, let index = model.review.segments.firstIndex(of: segment) {
+            HStack(spacing: 8) {
+                Label(L("decision.\(segment.decision.rawValue)"), systemImage: icon(segment.decision))
+                    .foregroundStyle(Color(nsColor: TimelineNSView.color(segment.decision)))
+                    .fontWeight(.semibold)
+                Text(L(segment.isManual ? "editor.manual" : "editor.silence", index + 1, model.review.segments.count))
+                Text(L("editor.range", formatTime(segment.range.start), formatTime(segment.range.end)))
+                    .foregroundStyle(.secondary)
+            }
+            .monospacedDigit()
+            .lineLimit(1)
+        } else {
+            Text(model.envelope == nil ? L("editor.noAudio") : L("editor.none"))
+        }
+    }
+
+    private var sensitivity: some View {
+        HStack(spacing: 8) {
+            Text(L("editor.sensitivity"))
+            Slider(value: $model.settings.thresholdDB, in: -80 ... -10) { EmptyView() }
+                .labelsHidden()
+                .frame(width: 140)
+                .accessibilityLabel(L("editor.sensitivity"))
+                .help("\(L("editor.sensitivity.less")) ← → \(L("editor.sensitivity.more"))")
+            Button { showsAdvanced.toggle() } label: { Image(systemName: "slider.horizontal.3") }
+                .help(L("advanced.title"))
+                .accessibilityLabel(L("advanced.title"))
+                .popover(isPresented: $showsAdvanced) { AdvancedSettings(settings: $model.settings) }
+        }
+    }
+
+    private func icon(_ decision: Decision) -> String {
+        switch decision {
+        case .pending: "questionmark.circle"
+        case .cut: "scissors"
+        case .keep: "checkmark.circle"
+        }
+    }
+}
+
+struct AdvancedSettings: View {
+    @Binding var settings: SilenceSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L("advanced.title")).font(.headline)
+            row(L("advanced.minimum"), $settings.minimumDuration, 0.2...3)
+            row(L("advanced.margin"), $settings.margin, 0...1)
+        }
+        .padding()
+        .frame(width: 300)
+    }
+
+    private func row(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
+        Stepper(value: value, in: range, step: 0.1) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(L("advanced.seconds", value.wrappedValue.formatted(.number.precision(.fractionLength(1))))).monospacedDigit()
+            }
+        }
+    }
+}

@@ -1,0 +1,33 @@
+#!/bin/bash
+# Abre la app con un vídeo de prueba y guarda capturas en claro y oscuro, español e inglés.
+# Solo para GitHub Actions: cambia preferencias del sistema. Uso: screenshots.sh <app> <salida>
+set -uo pipefail
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "Solo para GitHub Actions"; exit 1; }
+app=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); out=$2; mkdir -p "$out"
+id=io.github.yoseeep.tijera
+video="$RUNNER_TEMP/Mi grabación.mp4"
+cp "$(dirname "$0")/../../shared/fixtures/video/demostracion.mp4" "$video"
+
+shot() {
+  sleep "${2:-2}"; screencapture -x "$out/$1.png"
+  sips -Z 1300 -s format jpeg -s formatOptions 60 "$out/$1.png" --out "$out/$1.jpg" >/dev/null
+  # También en el registro, para poder revisarlas sin descargar nada.
+  echo "CAPTURA $1 $(base64 -i "$out/$1.jpg" | tr -d '\n')"
+}
+key() { osascript -e "tell application \"System Events\" to $1" || echo "Sin permiso para pulsar teclas"; }
+quit() { osascript -e "tell application id \"$id\" to quit" || pkill -x Tijera; sleep 1; }
+
+for language in es en; do
+  defaults write $id AppleLanguages "($language)"
+  osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $([ $language = en ] && echo true || echo false)"
+  open "$app"; shot "$language-1-inicio" 4
+  quit
+  open -a "$app" "$video"; shot "$language-2-editor" 6
+  key 'keystroke "c"'; key 'keystroke "d"'; shot "$language-3-decisiones"
+  key 'keystroke "?"'; shot "$language-4-atajos" 1
+  key 'key code 53'; key 'keystroke "e" using command down'; shot "$language-5-exportar"
+  key 'key code 53'; quit
+done
+pgrep -x Tijera && exit 1
+ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i tijera && { echo "La app se ha cerrado de golpe"; exit 1; }
+exit 0
