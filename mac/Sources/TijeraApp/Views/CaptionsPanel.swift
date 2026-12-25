@@ -65,6 +65,7 @@ struct CaptionsPanel: View {
                     if model.captions?.hasCorrections == true { asksToReplace = true } else { model.generateCaptions() }
                 }
                 .modifier(Prominent(isOn: model.captions == nil))
+                .accessibilityLabel(L(model.captions == nil ? "captions.generate" : "captions.regenerate"))
                 .disabled(model.envelope == nil)
                 .fixedSize()
             }
