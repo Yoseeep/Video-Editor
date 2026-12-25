@@ -16,7 +16,9 @@ public enum Transcriber {
     public static func languages() async -> [Locale] {
         let all = await SpeechTranscriber.supportedLocales + DictationTranscriber.supportedLocales
         var seen = Set<String>()
-        return all.filter { seen.insert($0.identifier(.bcp47)).inserted }
+        // Estos se escriben sin espacios entre palabras, y todavía no se saben repartir en subtítulos.
+        let unspaced = ["ja", "zh", "yue"]
+        return all.filter { !unspaced.contains($0.language.languageCode?.identifier ?? "") && seen.insert($0.identifier(.bcp47)).inserted }
             .sorted { name(of: $0).localizedStandardCompare(name(of: $1)) == .orderedAscending }
     }
 
@@ -52,7 +54,7 @@ public enum Transcriber {
         let analyzer = SpeechAnalyzer(modules: [engine.module])
         do {
             return try await withTaskCancellationHandler {
-                async let texts = engine.texts { progress(.listening(min($0 / duration, 1))) }
+                async let texts = engine.texts { if $0.isFinite { progress(.listening(min(max($0 / duration, 0), 1))) } }
                 do {
                     if let end = try await analyzer.analyzeSequence(AsyncStream { await audio.next() }) {
                         try await analyzer.finalizeAndFinish(through: end)
@@ -90,7 +92,7 @@ public enum Transcriber {
                 }
             }
             defer { monitor.cancel() }
-            try await request.downloadAndInstall()
+            try await withTaskCancellationHandler { try await request.downloadAndInstall() } onCancel: { state.cancel() }
         } catch {
             try Task.checkCancellation()
             throw MediaError.modelDownloadFailed

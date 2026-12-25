@@ -149,6 +149,8 @@ SCRIPT
   # La primera vez macOS descarga la voz.
   for try in $(seq 1 30); do sleep 3; control enfocar AXTextArea - 2>/dev/null >&2 && break; control enfocar AXTextField - 2>/dev/null >&2 && break; done
   sleep 1; shot "$language-8-subtitulos"
+  # ⌘Z dentro del campo deshace lo escrito, no un corte.
+  key 'keystroke "borrador"'; sleep 1; key 'keystroke "z" using command down'; shot "$language-8b-deshacer-escritura" 1
   key 'keystroke "a" using command down'; key "keystroke \"$fixed\""; shot "$language-9-escribiendo" 1
   key 'key code 36'; sleep 1
   key 'keystroke "e" using command down'; sleep 2

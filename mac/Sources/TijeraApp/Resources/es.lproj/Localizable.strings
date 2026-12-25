@@ -99,7 +99,6 @@
 "editor.nothingSelected" = "Nada seleccionado";
 "error.noAudio" = "Este vídeo no tiene sonido.";
 "error.language" = "Este Mac no puede transcribir ese idioma.";
-"error.model" = "No se ha podido descargar la voz. Comprueba la conexión e inténtalo de nuevo.";
 "error.transcription" = "No se han podido generar los subtítulos. %@";
 "error.captionFileExists" = "Ya hay un archivo .srt con ese nombre.";
 "error.captionFile" = "El vídeo se ha guardado, pero no se ha podido escribir el archivo .srt.";
@@ -141,3 +140,5 @@
 "captions.split" = "Dividir";
 "captions.merge" = "Unir";
 "captions.background" = "Fondo";
+"error.model" = "No se ha podido descargar la voz. Comprueba la conexión y el espacio libre, e inténtalo de nuevo.";
+"export.captions.working" = "Los subtítulos aún se están generando. Si exportas ahora, no saldrán los nuevos.";

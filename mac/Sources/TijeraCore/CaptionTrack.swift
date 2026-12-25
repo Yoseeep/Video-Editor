@@ -35,6 +35,9 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
     /// Ordenados y sin solaparse.
     public private(set) var captions: [Caption]
 
+    /// Si se ha tocado algo desde que se generaron, además del estilo.
+    public private(set) var hasCorrections = false
+
     private static let shortestVisible = 0.01
     private static let shortestShown = 1.0
 
@@ -43,8 +46,6 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
         self.captions = captions
         self.style = style
     }
-
-    public var hasCorrections: Bool { captions.contains { $0.correctedText != nil } }
 
     /// Lo que queda después de los cortes, en el tiempo del resultado.
     public func shown(in map: CutMap) -> [ShownCaption] {
@@ -57,9 +58,10 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
                 return output(caption.range).map { ShownCaption(id: caption.id, text: text, range: $0) }
             }
             let words = caption.words.compactMap { word in output(word.range).map { (text: word.text, range: $0) } }
-            guard let first = words.first, let last = words.last else { return nil }
+            guard let first = words.first, let last = words.last,
+                  let range = caption.isMoved ? output(caption.range) : TimeRange(start: first.range.start, end: last.range.end) else { return nil }
             return ShownCaption(id: caption.id, text: words.map(\.text).joined(separator: " "),
-                                range: TimeRange(start: first.range.start, end: last.range.end))
+                                range: range)
         }
         // Uno muy corto se alarga para que dé tiempo a leerlo.
         return visible.enumerated().map { index, caption in
@@ -77,17 +79,21 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
             captions.remove(at: index)
         } else if clean != captions[index].text {
             captions[index].correctedText = clean
+        } else {
+            return
         }
+        hasCorrections = true
     }
 
-    /// Cambia los tiempos sin pisar a los vecinos. Cuenta como corrección.
+    /// Cambia los tiempos sin pisar a los vecinos. Las palabras que se corten siguen desapareciendo.
     public mutating func setRange(_ id: UUID, _ range: TimeRange) {
         guard let index = index(of: id) else { return }
         let room = TimeRange(start: index > 0 ? captions[index - 1].range.end : 0,
                              end: index + 1 < captions.count ? captions[index + 1].range.start : .infinity)
         guard let new = range.clamped(to: room), new != captions[index].range else { return }
-        captions[index].correctedText = captions[index].text
+        captions[index].isMoved = true
         captions[index].range = new
+        hasCorrections = true
     }
 
     /// Lo parte en dos en ese momento. No hace nada si una mitad se quedaría sin texto.
@@ -105,14 +111,15 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
             left.correctedText = String(text[..<space])
             left.range.end = time
             right = Caption(range: TimeRange(start: time, end: caption.range.end), words: after,
-                            correctedText: String(text[text.index(after: space)...]))
+                            correctedText: String(text[text.index(after: space)...]), isMoved: caption.isMoved)
         } else {
             guard let last = before.last, let first = after.first else { return }
-            left.range.end = last.range.end
-            right = Caption(range: TimeRange(start: first.range.start, end: caption.range.end), words: after)
+            left.range.end = caption.isMoved ? time : last.range.end
+            right = Caption(range: TimeRange(start: caption.isMoved ? time : first.range.start, end: caption.range.end), words: after, isMoved: caption.isMoved)
         }
         left.words = before
         captions.replaceSubrange(index...index, with: [left, right])
+        hasCorrections = true
     }
 
     /// Lo une con el siguiente.
@@ -122,13 +129,17 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
         if captions[index].correctedText != nil || next.correctedText != nil {
             captions[index].correctedText = captions[index].text + " " + next.text
         }
+        captions[index].isMoved = captions[index].isMoved || next.isMoved
         captions[index].words += next.words
         captions[index].range.end = next.range.end
         captions.remove(at: index + 1)
+        hasCorrections = true
     }
 
     public mutating func remove(_ id: UUID) {
-        captions.removeAll { $0.id == id }
+        guard let index = index(of: id) else { return }
+        captions.remove(at: index)
+        hasCorrections = true
     }
 
     private func index(of id: UUID) -> Int? { captions.firstIndex { $0.id == id } }

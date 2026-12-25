@@ -169,6 +169,9 @@ final class EditorModel {
     /// Recupera lo guardado aunque el vídeo no esté disponible.
     private func restore(_ project: Project, at url: URL) {
         openWork.add(self)
+        cancelCaptions()
+        captionPhase = .idle
+        captionDraft = nil
         self.project = project
         sourceURL = url
         if project.review.duration > 0 { settings = project.settings }
@@ -234,6 +237,8 @@ final class EditorModel {
     func checkSource() {
         guard phase == .ready, let sourceURL, !FileManager.default.fileExists(atPath: sourceURL.path) else { return }
         player.pause()
+        cancelCaptions()
+        commitDraft()
         phase = .sourceMissing
     }
 
@@ -322,7 +327,7 @@ final class EditorModel {
         case .deselect: markedRange != nil || selectedSegment != nil
         case .toggleOriginal, .showShortcuts, .toggleCaptions: true
         case .splitCaption: captionRange.map { $0.start < position && position < $0.end } ?? false
-        case .mergeCaption: selectedCaption != nil && showsCaptions && selectedCaption != captions?.captions.last?.id
+        case .mergeCaption: captionRange != nil && selectedCaption != captions?.captions.last?.id
         case .deleteCaption: captionRange != nil
         }
     }

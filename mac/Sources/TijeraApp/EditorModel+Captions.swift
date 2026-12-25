@@ -83,11 +83,12 @@ extension EditorModel {
     // MARK: Corregir
 
     var isTyping: Bool { captionDraft != nil }
-    var canEditCaptions: Bool { true }
+    /// Mientras se vuelve a generar no se corrige nada: se perdería al terminar.
+    var canEditCaptions: Bool { if case .working = captionPhase { false } else { true } }
 
     /// El tramo del subtítulo elegido, si se está viendo el panel.
     var captionRange: TimeRange? {
-        showsCaptions ? captions?.captions.first { $0.id == selectedCaption }?.range : nil
+        showsCaptions && canEditCaptions ? captions?.captions.first { $0.id == selectedCaption }?.range : nil
     }
 
     func editCaptions(_ change: (inout CaptionTrack) -> Void) {
@@ -95,7 +96,10 @@ extension EditorModel {
     }
 
     func type(_ text: String, in id: UUID) {
+        guard canEditCaptions else { return }
         if captionDraft?.id != id { commitDraft() }
+        // Entrar y salir de un campo sin tocarlo no es escribir.
+        if captionDraft == nil, captions?.captions.first(where: { $0.id == id })?.text == text { return }
         captionDraft = (id, text)
     }
 
@@ -109,11 +113,14 @@ extension EditorModel {
     func selectCaption(_ id: UUID) {
         if captionDraft?.id != id { commitDraft() }
         guard let caption = captions?.captions.first(where: { $0.id == id }) else { return }
+        // Con dos cosas elegidas no se sabría sobre cuál actúan los atajos.
+        selection = nil
         selectedCaption = id
         seek(to: caption.range.start)
     }
 
     func setCaptionRange(_ id: UUID, start: Double? = nil, end: Double? = nil) {
+        guard canEditCaptions else { return }
         commitDraft()
         guard let range = captions?.captions.first(where: { $0.id == id })?.range else { return }
         let new = TimeRange(start: start ?? range.start, end: min(end ?? range.end, review.duration))

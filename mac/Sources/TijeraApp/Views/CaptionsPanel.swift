@@ -22,7 +22,7 @@ struct CaptionsPanel: View {
             }
             generation
             if let track = model.captions {
-                list(track)
+                list(track).disabled(!model.canEditCaptions)
                 actions
                 styleControls(track.style)
             } else {
@@ -74,8 +74,8 @@ struct CaptionsPanel: View {
                 note(message, icon: "exclamationmark.triangle")
             } else if model.captionPhase == .nothingHeard {
                 note(L("captions.nothingHeard"), icon: "waveform.slash")
-            } else if model.captions == nil {
-                note(L("captions.private") + (needsDownload ? " " + L("captions.firstTime") : ""))
+            } else if model.captions == nil || needsDownload {
+                note([model.captions == nil ? L("captions.private") : nil, needsDownload ? L("captions.firstTime") : nil].compactMap(\.self).joined(separator: " "))
             }
         }
     }

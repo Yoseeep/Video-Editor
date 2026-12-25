@@ -20,6 +20,9 @@ struct ExportSheet: View {
                           systemImage: "questionmark.circle")
                         .foregroundStyle(.orange)
                 }
+                if !model.canEditCaptions {
+                    Label(L("export.captions.working"), systemImage: "captions.bubble").foregroundStyle(.orange)
+                }
                 if !model.finalCaptions.isEmpty {
                     Picker(L("export.captions"), selection: $model.captionExport) {
                         ForEach(CaptionExport.allCases, id: \.self) { Text(L("export.captions.\($0.rawValue)")).tag($0) }
