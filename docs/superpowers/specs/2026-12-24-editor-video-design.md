@@ -1,6 +1,6 @@
-# Editor de vídeo para Mac: diseño
+# Editor de vídeo para Mac y web: diseño
 
-Fecha: 24 de diciembre de 2026. Estado: pendiente de aprobación.
+Primera versión: 24 de diciembre de 2026. Actualizado el 25 con los cambios de Jose Manuel. Estado: pendiente de aprobación.
 
 Nombre provisional: **Tijera**.
 
@@ -8,173 +8,205 @@ Lo que Jose Manuel ha dicho va marcado como **[pedido]**. El resto son propuesta
 
 ## Para qué es
 
-Una app de Mac que quita la parte repetitiva de editar: encuentra los silencios de un vídeo, los enseña para revisarlos y corta solo los aprobados. También pone subtítulos automáticamente.
+Una app que quita la parte repetitiva de editar: encuentra los silencios, los enseña para revisarlos y corta solo los aprobados. También pone subtítulos y limpia o corrige la voz.
 
-- Es para uso personal, pero debería servirle a cualquiera. **[pedido]**
-- Tiene que ser ligera y eficiente. **[pedido]**
-- Tiene que ocupar poco, instalarse fácilmente y desinstalarse sin dejar archivos desordenados. **[pedido]**
-- Referencias: CleanShot X y auto-editor. **[pedido]** De la primera se toma lo directo que es usarla; de la segunda, cómo recorta silencios.
+- Es para uso personal, pero debe servirle a cualquiera. **[pedido]**
+- App de escritorio para Mac y, además, versión web para quien no tenga Mac. **[pedido]**
+- Ligera y eficiente. En Mac, fácil de instalar y de quitar sin dejar archivos desordenados. **[pedido]**
+- Cuantos más formatos de vídeo, mejor. **[pedido]**
+- Fácil de usar, con los atajos a la vista. **[pedido]**
+- Referencias: CleanShot X y auto-editor. **[pedido]**
 
-Supuesto sin confirmar: los vídeos son MP4 o MOV, sobre todo de alguien hablando, a cámara o grabando la pantalla, sin música continua de fondo. Si fueran MKV o tuvieran música bajo la voz, habría que revisar los formatos admitidos y detectar la voz en vez del volumen.
+Las grabaciones, en principio, no llevan música, pero pueden tener ruido o murmullos de fondo. **[pedido]**
 
-## Objetivos de la primera versión
+## Objetivos
 
 1. Abrir un vídeo, revisar los silencios y exportarlo cortado.
-2. Generar subtítulos, corregirlos y exportarlos dentro del vídeo o en un archivo `.srt`.
-3. Instalarla arrastrándola a Aplicaciones, sin Homebrew ni nada más.
-4. Quitarla por completo desde la propia app.
+2. Generar subtítulos, corregirlos y exportarlos en el vídeo o en un `.srt`.
+3. Separar la voz del fondo y editar cada pista por su cuenta, viendo siempre el vídeo. **[pedido]**
+4. Regrabar una palabra o frase equivocada encima de la voz. **[pedido]**
+5. Hacer lo mismo en Mac y en la web.
 
-## Qué queda fuera de la primera versión
+## Qué queda fuera por ahora
 
-- Unir varios vídeos, reordenar clips, música, transiciones, títulos y efectos.
+- Unir vídeos, reordenar clips, música añadida, transiciones, títulos y efectos.
 - Grabar la pantalla.
-- Cuentas, nube, estadísticas de uso y actualizaciones automáticas.
-- Windows, Linux, Macs con Intel y versiones anteriores a macOS 26.
+- Cuentas, nube y estadísticas de uso.
+- App instalable para Windows o Linux: usan la web.
+- Móviles y tabletas. Macs con Intel y versiones anteriores a macOS 26 en la app de escritorio.
+- Imitar la voz con IA para corregir palabras.
 
 ## Qué la haría un fracaso aunque funcione
 
-- Que corte algo que el usuario no ha aprobado.
-- Que modifique el vídeo original.
+- Que corte o borre algo que el usuario no ha aprobado.
+- Que modifique el vídeo original o lo suba a Internet.
 - Que deje archivos que el usuario no ha pedido junto a sus vídeos.
 - Que revisar los cortes cueste más que hacerlos a mano.
+- Que la web y la app de Mac den resultados distintos.
 
 ## Formas de construirla que se han valorado
 
 | Opción | A favor | En contra |
 |---|---|---|
-| A. App nativa con auto-editor por dentro | Más rápida de hacer; motor probado; más formatos | Obliga a instalar Homebrew y auto-editor, o a incluirlos y engordar la app |
-| **B. App nativa solo con herramientas de Apple** | La más ligera; no hay que instalar nada más; fácil de quitar | Hay que construir la detección y la exportación; menos formatos |
-| Tecnología web (Electron) | Interfaz rápida de hacer | Ocupa y consume más |
-| Comprar la app oficial de auto-editor (desde 29 $) | Ya existe | No es propia ni está hecha a medida |
+| **1. Un editor para los dos** | Cada función se hace y se prueba una vez; la web llega a la vez | En Mac la interfaz no es de Swift y pesa algo más |
+| 2. App nativa en Swift y web aparte | La mejor integración con Mac y la más ligera | Todo se hace dos veces; más sitios donde puede haber errores |
+| 3. Envolver auto-editor | Motor probado | No sirve en la web y obliga a instalar o incluir más cosas |
 
-**Se sigue con la B.** Jose Manuel no la ha elegido de forma expresa. Se deduce de que quiere que ocupe poco, se quite sin dejar rastro y le sirva a cualquiera. Aprobar este documento la confirma. Que él ya tenga Homebrew y auto-editor no cambia la elección, porque otras personas no los tendrán.
+**Este documento desarrolla la 1, que es la recomendada. Falta que Jose Manuel elija.** Antes le parecía bien la app nativa hecha con herramientas de Apple, pero pedir también una web cambia el coste.
+
+En Mac la app se instala como cualquier otra y usa el motor web que ya trae macOS, así que no lleva un navegador dentro como Electron. En [una comparativa](https://betterstack.com/community/guides/scaling-nodejs/tauri-vs-electron-vs-deno-vs-electrobun/), una app de este tipo ocupaba 57 MB y la equivalente en Electron, 323 MB.
 
 ## Cómo se usa
 
 ```
-┌────────────────────────────────────────────┐
-│                 ▶  vídeo                   │
-├────────────────────────────────────────────┤
-│ ▂▅▇▅▂░░░░▃▆▇▅▃░░▂▅▇▆▂░░░░░▃▅▇              │
-│       [1 cortar] [2 ?]    [3 dejar]        │
-├────────────────────────────────────────────┤
-│ Silencio 2 · 0:21,4 a 0:22,9               │
-│ [Escuchar unión]   [Cortar]   [Dejar]      │
-│ Sensibilidad ──●────    Cortar todos       │
-│ Dura 4:10, quedará en 3:32      [Exportar] │
-└────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────┐
+│                    ▶  vídeo                      │
+├──────────────────────────────────────────────────┤
+│ Voz    [S][M] 🔊──●  ▂▅▇▅▂░░▃▆[regrabado]▂▅▇      │
+│ Fondo  [S][M] 🔊●──  ▁▁▂▁▁▁▁▁▂▁▁▁▁▁▂▁▁▁▁▁▁▁       │
+│ Cortes               [1 cortar]     [2 ?]        │
+├──────────────────────────────────────────────────┤
+│ Silencio 2 · 0:21,4 a 0:22,9                     │
+│ [Escuchar unión E]    [Cortar C]    [Dejar D]    │
+│ Dura 4:10, quedará en 3:32    [Exportar Cmd+E]   │
+│ Espacio reproducir · ↑↓ silencio · ? atajos      │
+└──────────────────────────────────────────────────┘
 ```
 
+S = escuchar solo esa pista. M = silenciarla.
+
 ### Abrir
-Se arrastra un vídeo a la ventana o al icono, o se elige con Archivo > Abrir. La app analiza el audio y muestra la forma de onda y los silencios. Cada vídeo tiene su propia ventana y su propio trabajo guardado.
+Se arrastra un vídeo o se elige. La app analiza el audio y muestra la forma de onda y los silencios.
 
 ### Revisar los silencios
 - Cada silencio está **pendiente**, en **cortar** o en **dejar**. Todos empiezan pendientes.
-- «Cortar todos» marca de golpe los pendientes, después de haberlos visto en la línea de tiempo.
-- «Escuchar unión» reproduce 1,5 segundos antes y después saltándose el silencio, para oír cómo quedaría.
-- Los bordes se pueden arrastrar.
-- También se puede marcar a mano cualquier tramo, aunque no sea silencio. Un tramo marcado a mano entra directamente en «cortar».
-- Al reproducir el vídeo normal se saltan los tramos en «cortar». Un botón permite ver el original.
-- Teclado: espacio reproduce, flechas arriba y abajo cambian de silencio, C corta, D deja, Cmd+Z deshace.
+- «Cortar todos» marca de golpe los pendientes.
+- «Escuchar unión» reproduce 1,5 segundos antes y después saltándose el silencio.
+- Los bordes se arrastran. También se puede marcar a mano cualquier tramo para cortarlo.
+- Al reproducir se saltan los tramos en «cortar». Un botón permite ver el original.
+
+### Pistas de sonido
+- Si el archivo ya trae varias pistas de audio, por ejemplo micrófono y sistema, cada una aparece por separado.
+- «Separar voz y fondo» crea dos pistas: la voz principal y todo lo demás. Se puede volver al sonido original en cualquier momento.
+- En cada pista se puede cambiar el volumen, silenciarla, escucharla sola, eliminarla o borrar un tramo.
+- **Borrar en una pista** deja ese tramo en silencio solo en esa pista; el vídeo dura lo mismo. **Cortar** quita el tramo entero, con imagen y sonido. Son dos acciones con nombre y color distintos.
+- El vídeo está siempre visible y sincronizado mientras se edita el sonido. **[pedido]** Los cambios se oyen al reproducir, sin tener que exportar.
+
+### Corregir una palabra
+Interpretación de lo pedido: se graba la corrección con el micrófono y sustituye a la voz original en ese tramo.
+
+1. Se selecciona la palabra o la frase en la pista de voz.
+2. Se pulsa «Regrabar». Hay una cuenta atrás, el vídeo se reproduce y se graba el micrófono.
+3. Se escucha en su sitio y se acepta, se repite o se descarta. La voz original nunca se pierde.
+
+El volumen de la toma se iguala al de la voz y los bordes llevan un fundido corto. Si la toma dura más que la selección, la app avisa y permite ampliar el tramo o recortar la toma. Nunca tapa lo siguiente sin avisar.
+
+Límite: la imagen no cambia. Si se ve la boca de quien habla, puede notarse. El micrófono o la sala también pueden sonar distintos.
 
 ### Subtítulos
-- El botón «Generar subtítulos» pide el idioma. Propone el idioma del sistema si está disponible.
-- La primera vez macOS puede tener que descargar el modelo de voz de ese idioma; la app muestra el progreso. Es lo único que requiere Internet.
-- Se corrigen en una lista con texto, inicio y fin. Pulsar uno lleva el vídeo a ese punto. Se pueden dividir, unir y borrar.
-- Estilo: tamaño (tres opciones), posición (arriba o abajo) y fondo (con o sin). Nada más en esta versión.
-- Si después cambian los cortes, los subtítulos se recolocan solos sin perder las correcciones.
+- Se elige el idioma y se generan. Se corrigen en una lista con texto, inicio y fin; se pueden dividir, unir y borrar.
+- Estilo: tres tamaños, arriba o abajo, con o sin fondo.
+- Si cambian los cortes, se recolocan sin perder las correcciones.
+- Si se regraba una frase, la app ofrece volver a transcribir solo ese tramo.
 
 ### Exportar
-- El usuario elige siempre nombre y carpeta. La app nunca sobrescribe el original.
-- Vídeo en MP4, con la misma resolución y los mismos fotogramas por segundo que el original.
-- Opciones de subtítulos: ninguno, incrustados en la imagen, archivo `.srt`, o ambos.
-- Si quedan silencios pendientes, el diálogo indica cuántos y que se conservarán.
-- Se ve el progreso y se puede cancelar. Al cancelar o fallar no queda ningún archivo a medias.
+- MP4 con la misma resolución y los mismos fotogramas por segundo que el original.
+- Subtítulos: ninguno, incrustados, `.srt` o ambos.
+- El usuario elige nombre y carpeta. En los navegadores que no lo permiten, el vídeo va a Descargas.
+- Si quedan silencios pendientes, se indica cuántos y que se conservarán.
+- Hay progreso y se puede cancelar. Nunca se sobrescribe el original ni queda un archivo a medias.
 
-### Desinstalar
-El menú tiene «Desinstalar Tijera…». Pide confirmación, avisa de que se pierden los trabajos guardados, borra los datos, mueve la app a la Papelera y se cierra. Los vídeos exportados no se tocan.
+### Atajos
+**[pedido]** Cada botón lleva su atajo escrito, una barra inferior enseña los útiles en ese momento y la tecla «?» abre la lista completa. Todo se puede hacer también con el ratón. En Windows y Linux se muestra Ctrl en lugar de Cmd.
+
+### Quitarla
+- **En Mac:** «Desinstalar Tijera…» pide confirmación, borra los datos y los modelos descargados, manda la app a la Papelera y se cierra. Si solo se arrastra la app a la Papelera, esos archivos se quedan. El modelo de voz de Apple lo administra macOS, que [decide cuándo borrarlo](https://developer.apple.com/documentation/speech/assetinventory).
+- **En la web:** «Borrar mis datos» elimina los trabajos y modelos guardados en el navegador.
 
 ## Reglas de funcionamiento
 
 ### Qué es un silencio
-Casi ninguna grabación tiene silencio absoluto, así que se busca un volumen por debajo de un nivel.
+- Se busca un volumen (RMS) por debajo de un nivel, porque casi ninguna grabación tiene silencio absoluto. El absoluto se detecta siempre.
+- El nivel inicial se calcula con el ruido de fondo de cada vídeo; el control de sensibilidad lo cambia.
+- Si la voz está separada, se mide solo esa pista. Así el ruido de fondo no esconde las pausas.
+- Dura al menos 0,5 segundos y se dejan 0,2 de margen a cada lado. Ambos valores se cambian en opciones avanzadas.
+- Al mover la sensibilidad o separar la voz solo se recalculan los pendientes. Lo decidido se conserva.
+- Sin audio, la app lo dice y permite cortar a mano.
 
-- Se mide el volumen (RMS) de la mezcla de todas las pistas de audio, en ventanas cortas.
-- El nivel inicial se calcula a partir del ruido de fondo de cada vídeo. El control de sensibilidad lo sube o lo baja.
-- Un silencio dura al menos 0,5 segundos. Se dejan 0,2 segundos de margen a cada lado para no comerse palabras. Ambos valores se pueden cambiar en un apartado de opciones avanzadas.
-- El silencio absoluto siempre se detecta, sea cual sea el nivel.
-- Al mover la sensibilidad solo se recalculan los pendientes. Lo ya decidido o ajustado a mano se conserva, y no se proponen silencios nuevos encima.
-- Si no hay audio, la app lo dice y permite cortar a mano. Si no encuentra silencios, sugiere subir la sensibilidad.
+### Cortes y pistas
+- Todo se guarda como tramos de tiempo del vídeo original, para admitir fotogramas variables.
+- Las ediciones no modifican los archivos: se aplican al reproducir y al exportar, con la misma lógica en ambos casos.
+- Cada unión lleva un fundido de unos milisegundos para evitar chasquidos.
+- Todo se puede deshacer y rehacer.
 
-### Cortes
-- Se guardan como tramos de tiempo del vídeo original, no como números de fotograma, para que funcionen las grabaciones de pantalla con fotogramas variables.
-- En cada unión se aplica un fundido de audio de unos milisegundos para evitar chasquidos.
+### Separación de voz y fondo
+- Se hace en el dispositivo. El modelo se descarga la primera vez que se usa, con su tamaño avisado antes.
+- Candidato principal: [Inworld Voice Isolator](https://rits.shanghai.nyu.edu/ai/inworld-open-sources-a-48-khz-voice-isolator-in-two-checkpoints/), de licencia Apache 2.0. Quita ruido, música y charla de fondo, y entrega el fondo aparte. Según sus autores, no elimina bien una voz de fondo de volumen parecido a la principal.
+- Por su número de parámetros ocuparía entre 64 y 256 MB según la precisión. Es un cálculo, no una medida.
+- Alternativa más ligera si no funciona en el navegador: [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), que reduce ruido.
+- No se promete una pista por cada fuente de sonido. Separar a varias personas entre sí queda para más adelante.
 
 ### Subtítulos
-- Se transcribe el audio original, con el tiempo de cada palabra. Los cortes solo cambian la posición de los subtítulos en el resultado.
-- Las palabras que caen por completo en un tramo cortado no aparecen en el resultado. Si se ha corregido el texto a mano, el subtítulo se conserva entero mientras quede visible una parte de su tiempo.
-- Máximo de dos líneas de unos 42 caracteres y 6 segundos por subtítulo.
+- En Mac se usa el transcriptor de Apple ([macOS 26 o posterior](https://developer.apple.com/documentation/speech/speechtranscriber)). En la web, un modelo Whisper que se descarga la primera vez. Los textos pueden variar un poco entre ambos.
+- Las palabras que caen por completo en un corte desaparecen del resultado. Un subtítulo corregido a mano se conserva mientras quede visible parte de su tiempo.
+- Máximo de dos líneas de unos 42 caracteres y 6 segundos.
 
 ### Formatos
-- Entrada: lo que macOS puede leer, sobre todo MP4, MOV y M4V con H.264, HEVC o ProRes.
-- MKV, WebM y AVI quedan fuera. La app lo explica con un mensaje claro.
-- Salida: HEVC si el original es HEVC o HDR; H.264 en los demás casos. El HDR se conserva sin subtítulos incrustados; con ellos, la salida puede pasar a SDR y la app lo avisa.
+- **Directos:** MP4, MOV, M4V, MKV, WebM y TS, que [lee la biblioteca elegida](https://mediabunny.dev/guide/supported-formats-and-codecs). El códec de dentro depende además del navegador o del Mac.
+- **Con conversión previa:** AVI, WMV, FLV y los códecs que el equipo no pueda leer. Se usa un conversor que se descarga solo si hace falta, y tarda más.
+- Si aun así no se puede abrir, la app dice qué le falta al archivo. No se puede garantizar que abra todos.
+- **Salida:** H.264 con AAC. El HDR puede pasar a SDR; la app lo avisa.
 
 ### Datos guardados
-- El trabajo se guarda solo, en `~/Library/Application Support/<identificador>/`. No se crea nada junto a los vídeos.
-- Se guardan las decisiones, los subtítulos y la referencia al vídeo, nunca una copia del vídeo. La forma de onda es caché y puede rehacerse.
-- Si el vídeo se ha movido y no se encuentra, la app pide localizarlo.
-- Desde una lista de recientes se puede retomar o borrar cada trabajo.
-
-### Límites de «como si nunca hubiera existido»
-- El desinstalador borra los datos, preferencias y cachés de la app en las carpetas conocidas de la Biblioteca. Si alguien solo arrastra la app a la Papelera, esos archivos pequeños se quedan.
-- El modelo de voz lo descarga y administra macOS, que lo comparte con otras apps. El desinstalador libera la reserva, pero es macOS quien decide cuándo borrarlo ([documentación de Apple](https://developer.apple.com/documentation/speech/assetinventory)).
+- El trabajo se guarda solo, en la carpeta de datos de la app o en el navegador. Son las decisiones, las tomas de voz, las pistas separadas y los subtítulos; nunca una copia del vídeo.
+- Si no se puede reabrir el vídeo, la app pide elegirlo de nuevo.
+- La lista de recientes permite retomar o borrar cada trabajo y muestra cuánto ocupa.
+- Nada se envía a un servidor. Solo se descargan la web, los modelos y el conversor.
 
 ## Cómo se construye
 
-Decisiones de Claude, porque Jose Manuel no ha pedido elegirlas:
+Decisiones de Claude, porque Jose Manuel ha dicho «como mejor consideres»:
 
-- **Swift con SwiftUI**, y AppKit donde la línea de tiempo lo necesite. Sin dependencias externas.
-- **AVFoundation** para leer, reproducir y exportar. **SpeechAnalyzer y SpeechTranscriber** para transcribir ([macOS 26 o posterior](https://developer.apple.com/documentation/speech/speechtranscriber)). Hay [una lista publicada](https://antongubarenko.substack.com/p/ios-26-speechanalyzer-guide) que incluye el español de España, tomada de una versión beta.
-- **Sin sandbox**, para que el desinstalador pueda borrar sus datos y retirar la app. Esto descarta la App Store en esta versión.
-- La lógica (detectar, combinar tramos, recolocar subtítulos, escribir `.srt`) va en un módulo sin interfaz, con pruebas automáticas.
-- Interfaz en español e inglés, porque debería servirle a cualquiera.
-- **Compilación en GitHub**, para no tener que instalar Xcode. El repositorio es público y sus [ejecutores estándar no tienen coste](https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions). El resultado es un `.dmg` descargable.
-
-### Instalación y firma
-Sin una cuenta de desarrollador de Apple de pago, macOS bloquea la primera apertura y hay que autorizar la app a mano. Es asumible para uso personal, pero una molestia seria para otras personas.
-
-Propuesta: empezar sin cuenta, con instrucciones claras, y decidir sobre ella cuando la app esté lista para compartirse. El diseño no cambia: solo se añade un paso a la compilación.
+- **Editor común en TypeScript.** La lógica va separada de la interfaz y con pruebas automáticas.
+- **[Mediabunny](https://github.com/Vanilagy/mediabunny) y WebCodecs** para leer y exportar con la aceleración del equipo.
+- **Tauri** para la app de Mac, con una pequeña parte en Swift para el transcriptor de Apple y el desinstalador. Sin sandbox, lo que descarta la App Store por ahora.
+- **Web para ordenador**, en Chrome, Edge, Firefox y Safari 26 o posterior, las versiones recientes [con WebCodecs](https://caniuse.com/webcodecs). Si al navegador le falta algo, se avisa antes de empezar.
+- **Alojamiento estático**, sin servidor propio. Dónde y con qué dirección se decide antes de publicarla.
+- **Interfaz en español e inglés**, en claro y oscuro.
+- **Compilación en GitHub**, para no tener que instalar Xcode. El resultado es un `.dmg`.
+- Sin cuenta de desarrollador de Apple de pago al principio: macOS pedirá autorizar la app a mano la primera vez. Se decidirá al compartirla; quien no quiera hacerlo tiene la web.
 
 ## Cómo se sabrá que está bien
 
-- Con un audio de prueba con silencios en posiciones conocidas, los encuentra con un error máximo de 50 ms, con y sin ruido de fondo.
-- Sin aprobar nada, la exportación dura lo mismo que el original.
-- El audio y la imagen siguen sincronizados al final de un vídeo de 30 minutos con 100 cortes o más.
-- El archivo original es idéntico antes y después.
-- Después de desinstalar no queda ningún archivo de la app en la Biblioteca.
-- La app instalada ocupa menos de 30 MB. Es un objetivo, todavía sin medir.
-- Un vídeo de 30 minutos queda analizado en menos de 30 segundos en un MacBook Air con chip de Apple. También es un objetivo sin medir.
-- Jose Manuel prueba los subtítulos con un vídeo suyo. Su calidad en español no se ha comprobado.
+Ningún programa puede garantizar cero errores. Para acercarse a «sin errores», cada etapa se entrega solo si pasa estas pruebas en Mac y en los cuatro navegadores:
 
-Las pruebas de imagen, sonido y transcripción reales se hacen en su Mac.
+- Con silencios en posiciones conocidas, los encuentra con un error máximo de 50 ms.
+- Sin aprobar nada, la exportación dura lo mismo que el original.
+- Audio e imagen siguen sincronizados al final de un vídeo de 30 minutos con 100 cortes.
+- Lo que se oye en la vista previa coincide con lo exportado.
+- Borrar un tramo en una pista no cambia las demás ni la duración.
+- El archivo original es idéntico antes y después.
+- Un fallo muestra un mensaje comprensible y no pierde el trabajo guardado.
+- Hay un vídeo de prueba por cada formato directo y otro para la conversión.
+- Tras desinstalar no quedan archivos de la app en la Biblioteca.
+
+Objetivos sin medir todavía: app de menos de 60 MB sin contar modelos, y 30 minutos de vídeo analizados en menos de un minuto en un MacBook Air con chip de Apple.
+
+Jose Manuel comprueba con vídeos suyos la calidad de la separación y de los subtítulos.
 
 ## Orden de construcción
 
-1. **Silencios**: abrir, revisar, exportar y desinstalar. Ya es utilizable.
-2. **Subtítulos**: generar, corregir y exportar. Completa la primera versión.
+0. **Prueba técnica desechable:** comprobar la separación de voz, la reproducción sincronizada de pistas y la exportación en el motor web de macOS y en los navegadores. Si algo falla, se revisa el diseño antes de seguir.
+1. **Silencios** en Mac y web, con todos los formatos, atajos, exportación y desinstalación.
+2. **Subtítulos.**
+3. **Pistas:** separar voz y fondo, editar cada pista y regrabar.
 
-Después, cada una con su propio diseño, por orden de recomendación:
+Cada etapa deja una app utilizable y tiene su propio plan.
 
-3. Cortar vídeo borrando frases de la transcripción.
-4. Detectar muletillas («eh», «este…»). Antes hay que comprobar si el transcriptor de Apple las escribe o las omite.
-5. Acelerar los silencios en vez de cortarlos.
-6. Formato vertical para redes.
-7. Igualar el volumen de la voz.
-8. Unir y reordenar varios clips.
+Después, por orden de recomendación: cortar borrando frases de la transcripción, detectar muletillas, separar a varias personas, acelerar silencios, formato vertical, igualar el volumen de la voz y unir clips.
 
 ## Qué queda a criterio de quien construya
 
-- El tamaño de las ventanas de análisis, el cálculo del nivel inicial y la duración del fundido, mientras se cumplan las pruebas.
-- El formato interno de los trabajos guardados.
-- Los detalles visuales, dentro de la disposición mostrada, con apariencia nativa en claro y oscuro.
+- El cálculo del nivel inicial, las ventanas de análisis y la duración de los fundidos, mientras se cumplan las pruebas.
+- El modelo de Whisper, el conversor y el formato interno de los trabajos, comprobando sus licencias.
+- Los detalles visuales, dentro de la disposición mostrada.
