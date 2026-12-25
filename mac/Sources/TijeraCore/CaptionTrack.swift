@@ -137,3 +137,15 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
         Double(text.distance(from: text.startIndex, to: index))
     }
 }
+
+extension [ShownCaption] {
+    /// El que se ve en ese momento del resultado. Están ordenados.
+    public func caption(at time: Double) -> ShownCaption? {
+        var low = 0, high = count
+        while low < high {
+            let middle = (low + high) / 2
+            if self[middle].range.end <= time { low = middle + 1 } else { high = middle }
+        }
+        return low < count && self[low].range.start <= time ? self[low] : nil
+    }
+}

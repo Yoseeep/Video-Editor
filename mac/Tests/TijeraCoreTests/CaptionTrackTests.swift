@@ -108,3 +108,10 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
         #expect(!track.hasCorrections)
     }
 }
+
+@Test func findsTheCaptionOnScreen() {
+    let shown = [r(1, 2), r(2, 3), r(5, 6)].map { ShownCaption(id: UUID(), text: "a", range: $0) }
+    let found = [0.5, 1, 1.99, 2, 3, 4, 5.5, 6].map { time in shown.firstIndex { $0.id == shown.caption(at: time)?.id } }
+    #expect(found == [nil, 0, 0, 1, nil, nil, 2, nil])
+    #expect([ShownCaption]().caption(at: 1) == nil)
+}

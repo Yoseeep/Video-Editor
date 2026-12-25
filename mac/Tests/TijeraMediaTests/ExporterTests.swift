@@ -207,7 +207,7 @@ private func flashesAndBeeps(_ asset: AVAsset) async throws -> (flashes: [Double
     }
 }
 
-@Suite struct CaptionExporterTests {
+@Suite struct BurnInTests {
     private let text = "Hoy vamos a ver cómo cortar los silencios"
 
     /// Exporta 10 s sin el tramo 4–6, con un subtítulo de 3 a 5 s en el resultado.

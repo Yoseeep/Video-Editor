@@ -528,6 +528,12 @@ func describe(_ error: any Error) -> String {
     case .unreadable(let detail): L("error.unreadable", detail)
     case .conversionFailed(let detail): L("error.conversion", detail)
     case .exportFailed(let detail): L("error.export", detail)
+    case .noAudio: L("error.noAudio")
+    case .languageUnavailable: L("error.language")
+    case .modelDownloadFailed: L("error.model")
+    case .transcriptionFailed(let detail): L("error.transcription", detail)
+    case .captionFileExists: L("error.captionFileExists")
+    case .captionFileFailed: L("error.captionFile")
     case nil: error.localizedDescription
     }
 }
