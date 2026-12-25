@@ -52,7 +52,7 @@ final class TimelineNSView: NSView {
         refresh()
     }
 
-    func update(segments: [Segment], selection: UUID?, marked: TimeRange?, envelope: LevelEnvelope?, duration: Double, position: Double) {
+    func update(segments: [Segment], selection: UUID?, marked: TimeRange?, envelope: LevelEnvelope?, duration: Double, position: Double, skipsCuts: Bool = false) {
         self.position = position
         defer { placePlayhead() }
         let isSame = segments == self.segments && selection == self.selection && marked == self.marked && envelope == self.envelope

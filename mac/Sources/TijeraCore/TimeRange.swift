@@ -18,3 +18,8 @@ public struct TimeRange: Codable, Hashable, Sendable {
         return result.start < result.end ? result : nil
     }
 }
+
+extension TimeRange {
+    public enum Part: Sendable { case start, end, whole }
+    public func dragged(_ part: Part, by delta: Double, within limits: TimeRange) -> TimeRange { self }
+}

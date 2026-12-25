@@ -31,4 +31,18 @@ import Testing
         #expect(g.revealing(70).offset > 45)
         #expect(g.revealing(70).time(at: 0) < 70 && g.revealing(70).time(at: 500) > 70)
     }
+
+    @Test func findsWhichPartIsUnderTheCursor() {
+        let geometry = TimelineGeometry(duration: 100, width: 1_000, zoom: 1, offset: 0)
+        let wide = TimeRange(start: 20, end: 40) // de 200 a 400
+        #expect(geometry.part(of: wide, at: 197) == .start)
+        #expect(geometry.part(of: wide, at: 203) == .start)
+        #expect(geometry.part(of: wide, at: 300) == .whole)
+        #expect(geometry.part(of: wide, at: 404) == .end)
+        #expect(geometry.part(of: wide, at: 190) == nil && geometry.part(of: wide, at: 410) == nil)
+        // Un tramo estrecho también se puede mover, no solo estirar.
+        let narrow = TimeRange(start: 20, end: 21) // de 200 a 210
+        #expect(geometry.part(of: narrow, at: 205) == .whole)
+        #expect(geometry.part(of: narrow, at: 199) == .start && geometry.part(of: narrow, at: 212) == .end)
+    }
 }

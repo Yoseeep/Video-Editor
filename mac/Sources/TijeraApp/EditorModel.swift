@@ -37,6 +37,7 @@ final class EditorModel {
     }
 
     let player = AVPlayer()
+    var shownTime: (position: Double, total: Double) { (0, 0) }
     var review: ReviewState { history.current }
     var outputDuration: Double { CutMap(duration: review.duration, cuts: review.cuts).outputDuration }
     var selectedSegment: Segment? { review.segments.first { $0.id == selection } }
@@ -266,6 +267,7 @@ final class EditorModel {
         case .markRange: markedRange != nil
         case .export: outputDuration > 0
         case .playPause: player.currentItem != nil
+        case .markStart, .markEnd, .deselect: true
         case .toggleOriginal, .showShortcuts: true
         }
     }
@@ -275,6 +277,7 @@ final class EditorModel {
         switch command {
         case .playPause: togglePlayback()
         case .previous: moveSelection(by: -1)
+        case .markStart, .markEnd, .deselect: break
         case .next: moveSelection(by: 1)
         case .cut: if markedRange != nil { cutMarkedRange() } else { decide(.cut) }
         case .keep: decide(.keep)

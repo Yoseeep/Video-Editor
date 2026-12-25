@@ -279,4 +279,67 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
         await model.open(other)
         #expect(model.phase == .ready)
     }
+
+    // MARK: Marcar y deseleccionar
+
+    @Test func escapeClearsTheMarkOrTheSelection() async throws {
+        let (model, _) = try await opened()
+        #expect(model.isEnabled(.deselect))
+        model.perform(.deselect)
+        #expect(model.selection == nil && !model.isEnabled(.cut) && !model.isEnabled(.deselect))
+        model.settings.minimumDuration = 0.4
+        #expect(model.selection == nil) // cambiar la sensibilidad no vuelve a elegir por su cuenta
+        model.markedRange = r(4, 5)
+        model.perform(.deselect)
+        #expect(model.markedRange == nil && model.review.cuts.isEmpty)
+    }
+
+    @Test func markingReplacesTheSelection() async throws {
+        let (model, _) = try await opened()
+        model.markedRange = r(4, 5)
+        #expect(model.selection == nil)
+    }
+
+    @Test func arrowsContinueFromThePlayhead() async throws {
+        let (model, _) = try await opened()
+        let ids = model.review.segments.map(\.id)
+        model.perform(.deselect)
+        model.seek(to: 5)
+        model.perform(.next)
+        #expect(model.selection == ids[1])
+        model.perform(.deselect)
+        model.seek(to: 5)
+        model.perform(.previous)
+        #expect(model.selection == ids[0])
+    }
+
+    @Test func rangeCanBeMarkedWithTheKeyboard() async throws {
+        let (model, _) = try await opened()
+        model.seek(to: 4)
+        model.perform(.markStart)
+        #expect(model.markedRange == r(4, 5))
+        model.seek(to: 5.5)
+        model.perform(.markEnd)
+        #expect(model.markedRange == r(4, 5.5))
+        model.seek(to: 3.5)
+        model.perform(.markStart)
+        #expect(model.markedRange == r(3.5, 5.5))
+        // Un inicio posterior al final empieza otro tramo.
+        model.seek(to: 9.5)
+        model.perform(.markStart)
+        #expect(model.markedRange == TimeRange(start: 9.5, end: model.review.duration))
+        model.seek(to: 0.4)
+        model.perform(.markEnd)
+        #expect(model.markedRange == r(0, 0.4))
+    }
+
+    @Test func clockFollowsWhatIsPlaying() async throws {
+        let (model, _) = try await opened()
+        model.markedRange = r(1, 3)
+        model.perform(.cut)
+        model.seek(to: 5)
+        #expect(abs(model.shownTime.position - 3) < 0.01 && abs(model.shownTime.total - 8) < 0.05)
+        model.perform(.toggleOriginal)
+        #expect(abs(model.shownTime.position - 5) < 0.01 && abs(model.shownTime.total - 10) < 0.05)
+    }
 }

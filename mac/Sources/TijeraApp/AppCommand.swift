@@ -9,7 +9,7 @@ struct KeyStroke: Hashable {
 
 /// Todas las acciones con atajo. Botones, menús, barra inferior y panel de atajos salen de aquí.
 enum AppCommand: String, CaseIterable, Identifiable {
-    case playPause, previous, next, cut, keep, cutAll, markRange, previewJoin, toggleOriginal, undo, redo, export, showShortcuts
+    case playPause, toggleOriginal, previous, next, cut, keep, cutAll, previewJoin, markStart, markEnd, markRange, deselect, undo, redo, export, showShortcuts
 
     var id: Self { self }
     var title: String { L("command.\(rawValue)") }
@@ -25,7 +25,10 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .cut: KeyStroke(character: "c")
         case .keep: KeyStroke(character: "d")
         case .cutAll: KeyStroke(character: "c", shift: true)
+        case .markStart: KeyStroke(character: "i")
+        case .markEnd: KeyStroke(character: "f")
         case .markRange: KeyStroke(character: "m")
+        case .deselect: KeyStroke(character: "\u{1B}")
         case .previewJoin: KeyStroke(character: "e")
         case .toggleOriginal: KeyStroke(character: "o")
         case .undo: KeyStroke(character: "z", command: true)
@@ -38,6 +41,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     var keyLabel: String {
         let name = switch key.character {
         case " ": L("key.space")
+        case "\u{1B}": "Esc"
         case "\u{F700}": "↑"
         case "\u{F701}": "↓"
         default: String(key.character).uppercased()

@@ -1,3 +1,5 @@
+import TijeraCore
+
 /// Conversión entre tiempo y posición horizontal, con acercamiento y desplazamiento.
 struct TimelineGeometry: Equatable {
     let duration: Double
@@ -39,3 +41,5 @@ struct TimelineGeometry: Equatable {
         return TimelineGeometry(duration: duration, width: width, zoom: zoom, offset: time - visibleDuration / 4)
     }
 }
+
+extension TimelineGeometry { func part(of range: TimeRange, at x: Double) -> TimeRange.Part? { nil } }
