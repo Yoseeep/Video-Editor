@@ -13,13 +13,16 @@ struct EditorView: View {
     init(services: AppServices, initial: URL?) {
         self.services = services
         self.initial = initial
-        _model = State(initialValue: EditorModel(store: services.store, converterFolder: services.converterFolder))
+        _model = State(initialValue: EditorModel(store: services.store, converterFolder: services.converterFolder, openWork: services.openWork))
     }
 
     var body: some View {
         content
             .frame(minWidth: 860, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
-            .background(WindowReader { window = $0 })
+            .background(WindowReader { found in
+                window = found
+                model.bringToFront = { [weak found] in found?.makeKeyAndOrderFront(nil) }
+            })
             .overlay {
                 if model.showsShortcuts {
                     ZStack {
@@ -37,7 +40,7 @@ struct EditorView: View {
                 return true
             }
             .onOpenURL(perform: open)
-            .task { if let initial { await model.open(initial) } }
+            .task { if let initial { model.begin { await $0.open(initial) } } }
             .onAppear(perform: watchKeys)
             .onDisappear {
                 if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
@@ -45,13 +48,13 @@ struct EditorView: View {
                 Task { await model.close() }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.checkSource() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.saveNow() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stop() }
     }
 
     @ViewBuilder private var content: some View {
         switch model.phase {
         case .empty:
-            WelcomeView(model: model, store: services.store, openVideo: chooseVideo)
+            WelcomeView(model: model, store: services.store, openWork: services.openWork, openVideo: chooseVideo)
         case .ready:
             editor
         case .analyzing(let value):
@@ -62,11 +65,11 @@ struct EditorView: View {
             progress(L("phase.downloading", Int(value * 100)), value)
         case .needsConverter(let bytes):
             notice("arrow.down.circle", L("converter.title"), L("converter.message", Int64(bytes).formatted(.byteCount(style: .file)))) {
-                Button(L("converter.download")) { Task { await model.installConverterAndContinue() } }.buttonStyle(.borderedProminent)
+                Button(L("converter.download")) { model.begin { await $0.installConverterAndContinue() } }.buttonStyle(.borderedProminent)
             }
         case .sourceMissing:
             notice("questionmark.folder", L("missing.title"), model.relocationFailed ? L("missing.different") : L("missing.message")) {
-                Button(L("button.locate")) { chooseFile { url in Task { await model.relocate(to: url) } } }.buttonStyle(.borderedProminent)
+                Button(L("button.locate")) { chooseFile { url in model.begin { await $0.relocate(to: url) } } }.buttonStyle(.borderedProminent)
             }
         case .failed(let message):
             notice("exclamationmark.triangle", message, "") {
@@ -126,6 +129,7 @@ struct EditorView: View {
         VStack(spacing: 12) {
             Text(text).font(.title3).monospacedDigit()
             ProgressView(value: value).frame(width: 280)
+            Button(L("button.cancel"), role: .cancel) { Task { await model.cancelOpening() } }.keyboardShortcut(.cancelAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -153,7 +157,7 @@ struct EditorView: View {
     // MARK: Abrir y teclado
 
     private func open(_ url: URL) {
-        if model.acceptsNewVideo { Task { await model.open(url) } } else { services.open(url) }
+        if model.acceptsNewVideo { model.begin { await $0.open(url) } } else { services.open(url) }
     }
 
     private func chooseVideo() { chooseFile(open) }
@@ -173,6 +177,7 @@ struct EditorView: View {
                 if event.keyCode == 53, model.showsShortcuts { model.showsShortcuts = false; return nil }
                 return event
             }
+            if event.isARepeat, !command.repeats { return nil }
             guard model.isEnabled(command) else { return event }
             model.perform(command)
             return nil

@@ -27,49 +27,70 @@ final class TimelineNSView: NSView {
     private var segments: [Segment] = [], selection: UUID?, marked: TimeRange?, envelope: LevelEnvelope?
     private var position = 0.0
     private var drag: Drag?
-    let playhead = NSView()
+    /// Va en su propia vista para no volver a dibujar la onda 30 veces por segundo.
+    let playhead = Playhead()
 
     private enum Drag {
         case start(UUID, TimeRange), end(UUID, TimeRange), mark(Double)
     }
 
     private let labelHeight = 22.0
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        addSubview(playhead)
+    }
+
+    required init?(coder: NSCoder) { fatalError("no se usa") }
+
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
     func adopt(_ new: TimelineGeometry) {
         guard new.zoom != geometry.zoom || new.offset != geometry.offset else { return }
         geometry = TimelineGeometry(duration: geometry.duration, width: bounds.width, zoom: new.zoom, offset: new.offset)
-        needsDisplay = true
+        refresh()
     }
 
     func update(segments: [Segment], selection: UUID?, marked: TimeRange?, envelope: LevelEnvelope?, duration: Double, position: Double) {
+        self.position = position
+        defer { placePlayhead() }
+        let isSame = segments == self.segments && selection == self.selection && marked == self.marked && envelope == self.envelope
+            && duration == geometry.duration && bounds.width == geometry.width
+        guard !isSame else { return }
         if selection != self.selection, let segment = segments.first(where: { $0.id == selection }) {
             setGeometry(geometry.revealing(segment.range.start))
         }
         if case .none = drag { self.segments = segments; self.marked = marked }
         self.selection = selection
         self.envelope = envelope
-        self.position = position
         if duration != geometry.duration || bounds.width != geometry.width {
             setGeometry(TimelineGeometry(duration: duration, width: bounds.width, zoom: geometry.zoom, offset: geometry.offset))
         }
+        refresh()
+    }
+
+    private func refresh() {
         needsDisplay = true
+        placePlayhead()
         updateAccessibility()
+    }
+
+    private func placePlayhead() {
+        playhead.frame = NSRect(x: geometry.x(for: position) - 0.75, y: 0, width: 1.5, height: bounds.height)
     }
 
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)
         geometry = TimelineGeometry(duration: geometry.duration, width: size.width, zoom: geometry.zoom, offset: geometry.offset)
-        needsDisplay = true
-        updateAccessibility()
+        refresh()
     }
 
     private func setGeometry(_ new: TimelineGeometry) {
         guard new != geometry else { return }
         geometry = new
         onGeometry?(new)
-        needsDisplay = true
+        refresh()
     }
 
     // MARK: Dibujo
@@ -96,11 +117,8 @@ final class TimelineNSView: NSView {
         guard geometry.duration > 0 else { return }
         NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).addClip()
         drawWave()
-        for segment in segments { draw(segment) }
+        for (index, segment) in segments.enumerated() { draw(segment, number: index + 1) }
         if let marked { fill(marked, .controlAccentColor, alpha: 0.3) }
-        let x = geometry.x(for: position)
-        NSColor.labelColor.setFill()
-        NSRect(x: x - 0.75, y: 0, width: 1.5, height: bounds.height).fill()
     }
 
     private func drawWave() {
@@ -128,7 +146,7 @@ final class TimelineNSView: NSView {
         NSRect(x: x, y: 0, width: width, height: bounds.height).fill(using: .sourceOver)
     }
 
-    private func draw(_ segment: Segment) {
+    private func draw(_ segment: Segment, number: Int) {
         let color = Self.color(segment.decision), selected = segment.id == selection
         fill(segment.range, color, alpha: selected ? 0.4 : 0.22)
         let x = geometry.x(for: segment.range.start), width = max(geometry.x(for: segment.range.end) - x, 2)
@@ -139,7 +157,6 @@ final class TimelineNSView: NSView {
             border.lineWidth = 2
             border.stroke()
         }
-        let number = (segments.firstIndex { $0.id == segment.id } ?? 0) + 1
         let font = NSFont.systemFont(ofSize: 12, weight: selected ? .bold : .medium)
         for text in ["\(number) \(Self.symbol(segment.decision))", Self.symbol(segment.decision)] {
             let label = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
@@ -232,6 +249,15 @@ final class TimelineNSView: NSView {
                 width: geometry.x(for: segment.range.end) - geometry.x(for: segment.range.start), height: bounds.height))
             return element
         })
+    }
+}
+
+/// La línea que marca por dónde va la reproducción.
+final class Playhead: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.labelColor.setFill()
+        bounds.fill()
     }
 }
 

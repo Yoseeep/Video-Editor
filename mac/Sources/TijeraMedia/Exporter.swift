@@ -14,15 +14,19 @@ public enum Exporter {
         defer { try? files.removeItem(at: folder) }
 
         let preset = try await usesHEVC(asset) ? AVAssetExportPresetHEVCHighestQuality : AVAssetExportPresetHighestQuality
+        // Sin esto, el Mac podría dormirse solo a mitad de una exportación larga.
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Exportar un vídeo")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
         // Nadie más los modifica mientras se exporta.
         nonisolated(unsafe) let media = edited
         let temporary: URL
         do {
-            temporary = try await StallGuard.run(limit: .seconds(30), attempts: 2) { attempt in
+            temporary = try await StallGuard.run(limit: .seconds(60), attempts: 2) { attempt in
                 let file = folder.appending(path: "\(UUID().uuidString).mp4")
                 try await write(media, preset: preset, to: file) { value in
-                    attempt.alive(value)
-                    progress(value)
+                    // El tamaño escrito también cuenta: en vídeos largos el porcentaje puede tardar en cambiar.
+                    attempt.alive(value + Double(bytes(in: folder)))
+                    if attempt.isCurrent { progress(value) }
                 }
                 return file
             }
@@ -52,6 +56,11 @@ public enum Exporter {
         }
         defer { monitor.cancel() }
         try await session.export(to: file, as: .mp4)
+    }
+
+    private static func bytes(in folder: URL) -> Int {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.reduce(0) { $0 + (((try? FileManager.default.attributesOfItem(atPath: $1.path))?[.size] as? Int) ?? 0) }
     }
 
     private static func isSameFile(_ a: URL, _ b: URL) -> Bool {

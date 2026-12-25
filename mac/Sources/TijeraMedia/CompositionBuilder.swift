@@ -12,9 +12,9 @@ public enum CompositionBuilder {
 
     public static func build(from asset: AVAsset, map: CutMap) async throws -> EditedMedia {
         guard !map.kept.isEmpty else { throw MediaError.nothingLeft }
-        let video = try await asset.loadTracks(withMediaType: .video)
+        let video = try await TrackSelection.tracks(of: asset, .video)
         guard !video.isEmpty else { throw MediaError.noVideo }
-        let audio = try await asset.loadTracks(withMediaType: .audio)
+        let audio = try await TrackSelection.tracks(of: asset, .audio)
 
         let kept = map.kept.map { CMTimeRange(start: time($0.start), end: time($0.end)) }
         let composition = AVMutableComposition()

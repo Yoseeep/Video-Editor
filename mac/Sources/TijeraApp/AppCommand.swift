@@ -14,7 +14,8 @@ enum AppCommand: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String { L("command.\(rawValue)") }
 
-    var repeats: Bool { true }
+    /// Dejar la tecla pulsada solo repite los movimientos: así no se decide sobre silencios que nadie ha mirado.
+    var repeats: Bool { self == .previous || self == .next }
 
     var key: KeyStroke {
         switch self {

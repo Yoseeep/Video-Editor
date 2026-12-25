@@ -11,9 +11,19 @@ final class AppServices {
     let folder = URL.applicationSupportDirectory.appending(path: bundleID, directoryHint: .isDirectory)
     var store: ProjectStore { ProjectStore(root: folder.appending(path: "Trabajos", directoryHint: .isDirectory)) }
     var converterFolder: URL { folder.appending(path: "Conversor", directoryHint: .isDirectory) }
+    let openWork = OpenWork()
     var openWindow: ((URL) -> Void)?
 
-    func open(_ url: URL) { openWindow?(url) }
+    private init() {
+        store.sweep()
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppServices.shared.store.sweep() }
+        }
+    }
+
+    func open(_ url: URL) {
+        if !openWork.reveal(url) { openWindow?(url) }
+    }
 
     static func askForVideo() -> URL? {
         let panel = NSOpenPanel()
@@ -52,7 +62,7 @@ private struct EditorCommands: Commands {
         CommandGroup(after: .newItem) {
             Button(L("button.open")) {
                 guard let url = AppServices.askForVideo() else { return }
-                if let model, model.acceptsNewVideo { Task { await model.open(url) } } else { AppServices.shared.open(url) }
+                if let model, model.acceptsNewVideo { model.begin { await $0.open(url) } } else { AppServices.shared.open(url) }
             }
                 .keyboardShortcut("o")
             item(.export)
