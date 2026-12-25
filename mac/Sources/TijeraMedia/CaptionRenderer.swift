@@ -20,12 +20,12 @@ public enum CaptionRenderer {
         guard !texts.isEmpty else { return nil }
 
         var size = min(canvas.width, canvas.height) * share(of: style.size)
-        let widest = texts.map { width(line($0, size)) }.max() ?? 0
+        let widest = texts.map { measure(line($0, size)) }.max() ?? 0
         // El hueco para el fondo o el borde cuenta en el ancho.
         size *= min(1, canvas.width * 0.9 / (widest + size * 2 * padding))
         let lines = texts.map { line($0, size) }
         let inset = size * padding, step = (size * 1.25).rounded(.up)
-        let width = min((lines.map(width).max()! + inset * 2).rounded(.up), canvas.width.rounded(.down))
+        let width = min((lines.map(measure).max()! + inset * 2).rounded(.up), canvas.width.rounded(.down))
         let height = (step * CGFloat(lines.count) + inset).rounded(.up)
 
         guard let context = CGContext(data: nil, width: Int(width), height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
@@ -40,7 +40,7 @@ public enum CaptionRenderer {
         context.setLineJoin(.round)
         for (index, text) in texts.enumerated() {
             let baseline = height - inset / 2 - step * CGFloat(index) - size * 0.95
-            let place = CGPoint(x: (width - self.width(lines[index])) / 2, y: baseline)
+            let place = CGPoint(x: (width - measure(lines[index])) / 2, y: baseline)
             if !style.hasBackground {
                 context.textPosition = place
                 CTLineDraw(line(text, size, outlined: true), context)
@@ -85,5 +85,5 @@ public enum CaptionRenderer {
         return CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, text as CFString, attributes as CFDictionary))
     }
 
-    private static func width(_ line: CTLine) -> Double { CTLineGetTypographicBounds(line, nil, nil, nil) }
+    private static func measure(_ line: CTLine) -> Double { CTLineGetTypographicBounds(line, nil, nil, nil) }
 }
