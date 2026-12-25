@@ -1,0 +1,12 @@
+{
+  "windowDuration": 0.01,
+  "toleranceSeconds": 0.05,
+  "cases": [
+    { "name": "pausa con ruido de fondo", "levels": [[-20, 2], [-50, 1], [-20, 2]], "thresholdDB": -40, "minimumDuration": 0.5, "margin": 0.2, "expected": [[2.2, 2.8]] },
+    { "name": "pausa corta", "levels": [[-20, 2], [-70, 0.4], [-20, 2]], "thresholdDB": -40, "minimumDuration": 0.5, "margin": 0.2, "expected": [] },
+    { "name": "bordes del archivo", "levels": [[-120, 1], [-20, 3], [-120, 1]], "thresholdDB": -40, "minimumDuration": 0.5, "margin": 0.2, "expected": [[0, 0.8], [4.2, 5]] },
+    { "name": "todo en silencio", "levels": [[-120, 3]], "thresholdDB": -40, "minimumDuration": 0.5, "margin": 0.2, "expected": [[0, 3]] },
+    { "name": "margen que consume la pausa", "levels": [[-20, 1], [-70, 0.6], [-20, 1]], "thresholdDB": -40, "minimumDuration": 0.5, "margin": 0.3, "expected": [] },
+    { "name": "varias pausas sin margen", "levels": [[-20, 1], [-60, 1], [-20, 1], [-120, 0.7], [-20, 1]], "thresholdDB": -45, "minimumDuration": 0.5, "margin": 0, "expected": [[1, 2], [3, 3.7]] }
+  ]
+}

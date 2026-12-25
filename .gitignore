@@ -1,0 +1,5 @@
+.superpowers/
+.build/
+.DS_Store
+*.app
+*.dmg
