@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: [detectsKnown, mixesAll, noAudio, lateAudio, cancelsPromptly, thirtyMinutes]
+        t: [AudioAnalyzerTests]
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -17,4 +17,4 @@ jobs:
           (swift test --package-path mac --skip-build --filter ${{ matrix.t }} > log.txt 2>&1; echo FIN >> log.txt) &
           for i in $(seq 1 60); do grep -q FIN log.txt && break; sleep 1; done
           cat log.txt
-          grep -q FIN log.txt || { P=$(pgrep -f swiftpm-testing-helper | tail -1); sample $P 2 -file s.txt >/dev/null; grep -vE "^ *[+!:| ]*[0-9]+ (start_wqthread|_pthread_wqthread)" s.txt | sed -n '/Call graph/,/Total number/p' | cut -c1-190 | head -150; pkill -f swiftpm-testing; }
+          grep -q FIN log.txt || { P=$(pgrep -f swiftpm-testing-helper | tail -1); sample $P 2 -file s.txt >/dev/null; grep -vE "^ *[+!:| ]*[0-9]+ (start_wqthread|_pthread_wqthread)" s.txt | sed -n '/Call graph/,/Total number/p' | cut -c1-190 | head -400; pkill -f swiftpm-testing; }
