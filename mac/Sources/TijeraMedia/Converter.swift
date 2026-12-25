@@ -62,7 +62,7 @@ public struct Converter: Sendable {
             if let duration, duration > 0 { progress(min(seconds / duration, 1)) }
         }
         let copyVideo = info.contains(/Video: (h264|hevc|prores)/), copyAudio = !info.contains("Audio:") || info.contains(/Audio: aac/)
-        let attempts = copyVideo ? [(video: true, audio: copyAudio), (false, false)] : [(false, copyAudio), (false, false)]
+        let attempts: [(video: Bool, audio: Bool)] = copyVideo ? [(true, copyAudio), (false, false)] : [(false, copyAudio), (false, false)]
 
         var lastError = ""
         for attempt in attempts {
