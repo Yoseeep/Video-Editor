@@ -20,14 +20,17 @@ jobs:
       - run: swift test --package-path mac --filter ${{ matrix.suite }}
 
   app:
-    name: App y capturas
+    name: App, capturas y desinstalación
     runs-on: macos-26
     timeout-minutes: 12
     continue-on-error: ${{ contains(github.event.head_commit.message, '[rojo]') }}
     steps:
       - uses: actions/checkout@v4
       - run: mac/scripts/bundle.sh out
-      - name: Capturas
+      - run: mac/scripts/dmg.sh out/Tijera.app out/Tijera.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: Tijera, path: out/Tijera.dmg }
+      - name: Usar la app como una persona
         run: mac/scripts/screenshots.sh out/Tijera.app capturas
       - uses: actions/upload-artifact@v4
         if: always()

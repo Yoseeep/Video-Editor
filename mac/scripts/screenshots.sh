@@ -26,8 +26,24 @@ for language in es en; do
   key 'keystroke "c"'; key 'keystroke "d"'; shot "$language-3-decisiones"
   key 'keystroke "?"'; shot "$language-4-atajos" 1
   key 'key code 53'; key 'keystroke "e" using command down'; shot "$language-5-exportar"
+  key 'key code 36'; sleep 2; key 'key code 36'; shot "$language-6-exportado" 8
   key 'key code 53'; quit
 done
-pgrep -x Tijera && exit 1
-ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i tijera && { echo "La app se ha cerrado de golpe"; exit 1; }
-exit 0
+
+echo "== Exportado"; ls -l "$RUNNER_TEMP"/*.mp4
+[ "$(ls "$RUNNER_TEMP"/*.mp4 | wc -l)" -ge 2 ] || { echo "No se ha exportado nada"; failed=1; }
+
+echo "== Desinstalar"
+rm -rf /Applications/Tijera.app; cp -R "$app" /Applications/
+defaults write $id AppleLanguages "(es)"
+open /Applications/Tijera.app; sleep 4
+find ~/Library -iname '*yoseeep.tijera*' 2>/dev/null
+key 'tell process "Tijera" to click menu item "Desinstalar Tijera…" of menu 1 of menu bar item 2 of menu bar 1' & sleep 3
+shot desinstalar 1
+key 'tell process "Tijera" to click button "Desinstalar" of window 1' ; sleep 9
+pgrep -x Tijera && { echo "La app sigue abierta"; failed=1; }
+[ -e /Applications/Tijera.app ] && { echo "La app sigue en Aplicaciones"; failed=1; }
+left=$(find ~/Library -iname '*yoseeep.tijera*' 2>/dev/null)
+[ -z "$left" ] && echo "No queda ningún archivo" || { echo "QUEDAN: $left"; failed=1; }
+ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i tijera && { echo "La app se ha cerrado de golpe"; failed=1; }
+exit ${failed:-0}

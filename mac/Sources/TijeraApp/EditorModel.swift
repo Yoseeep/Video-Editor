@@ -41,6 +41,14 @@ final class EditorModel {
     var outputDuration: Double { CutMap(duration: review.duration, cuts: review.cuts).outputDuration }
     var selectedSegment: Segment? { review.segments.first { $0.id == selection } }
 
+    /// La ventana está libre y puede abrir otro vídeo sin perder nada.
+    var acceptsNewVideo: Bool {
+        switch phase {
+        case .empty, .failed: true
+        default: false
+        }
+    }
+
     private let store: ProjectStore
     private let converterFolder: URL
     private var history = History(ReviewState(duration: 0))

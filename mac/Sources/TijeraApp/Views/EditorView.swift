@@ -18,7 +18,7 @@ struct EditorView: View {
 
     var body: some View {
         content
-            .frame(minWidth: 860, minHeight: 600)
+            .frame(minWidth: 860, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
             .background(WindowReader { window = $0 })
             .overlay {
                 if model.showsShortcuts {
@@ -36,6 +36,7 @@ struct EditorView: View {
                 open(url)
                 return true
             }
+            .onOpenURL(perform: open)
             .task { if let initial { await model.open(initial) } }
             .onAppear(perform: watchKeys)
             .onDisappear {
@@ -152,10 +153,8 @@ struct EditorView: View {
     // MARK: Abrir y teclado
 
     private func open(_ url: URL) {
-        if model.phase == .empty || isFailed { Task { await model.open(url) } } else { services.open(url) }
+        if model.acceptsNewVideo { Task { await model.open(url) } } else { services.open(url) }
     }
-
-    private var isFailed: Bool { if case .failed = model.phase { true } else { false } }
 
     private func chooseVideo() { chooseFile(open) }
 

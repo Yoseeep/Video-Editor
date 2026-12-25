@@ -42,7 +42,6 @@ private struct WindowOpener: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { AppServices.shared.openWindow = { openWindow(value: $0) } }
-            .onOpenURL { AppServices.shared.open($0) }
     }
 }
 
@@ -51,9 +50,15 @@ private struct EditorCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button(L("button.open")) { if let url = AppServices.askForVideo() { AppServices.shared.open(url) } }
+            Button(L("button.open")) {
+                guard let url = AppServices.askForVideo() else { return }
+                if let model, model.acceptsNewVideo { Task { await model.open(url) } } else { AppServices.shared.open(url) }
+            }
                 .keyboardShortcut("o")
             item(.export)
+        }
+        CommandGroup(after: .appSettings) {
+            Button(L("menu.uninstall")) { Uninstaller.confirmAndRun() }
         }
         CommandGroup(replacing: .undoRedo) {
             item(.undo)
