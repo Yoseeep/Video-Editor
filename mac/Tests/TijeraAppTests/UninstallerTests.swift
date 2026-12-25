@@ -30,6 +30,20 @@ import Testing
         #expect(left.count == 3, "\(left)")
     }
 
+    @Test func removesItsCrashReportsOnly() throws {
+        let logs = "Library/Logs/DiagnosticReports", crashes = "Library/Application Support/CrashReporter"
+        let header = #"{"app_name":"Tijera","bundleID":"io.github.yoseeep.tijera"}"#
+        let own = [try create("\(logs)/Tijera-2026-12-25-130000.ips"), try create("\(logs)/Retired/Tijera-2026-12-24-130000.ips")]
+        for report in own { try Data(header.utf8).write(to: report) }
+        let record = try create("\(crashes)/Tijera_0A1B2C3D-0000-1111-2222-333344445555.plist")
+        // Otra app con el mismo nombre, y otra que solo empieza igual.
+        let others = [try create("\(logs)/Tijera-2026-12-23-130000.ips"), try create("\(logs)/Safari-2026-12-25-130000.ips"), try create("\(crashes)/Tijeras_0A1B2C3D-0000-1111-2222-333344445555.plist")]
+        try Data(header.replacingOccurrences(of: id, with: "com.otra.tijera").utf8).write(to: others[0])
+        try uninstaller.removeData()
+        #expect(!own.contains(where: exists) && !exists(record))
+        #expect(others.allSatisfy(exists))
+    }
+
     @Test func missingPathsAreFine() throws {
         try uninstaller.removeData()
     }

@@ -6,7 +6,7 @@
 "command.cutAll" = "Cut all";
 "command.markRange" = "Cut marked range";
 "command.previewJoin" = "Hear the join";
-"command.toggleOriginal" = "Show original";
+"command.toggleOriginal" = "Original or with cuts";
 "command.undo" = "Undo";
 "command.redo" = "Redo";
 "command.export" = "Export…";
@@ -59,10 +59,10 @@
 "editor.duration" = "Lasts %@, will be %@";
 "editor.none" = "No silences found. Try raising the sensitivity.";
 "editor.noAudio" = "This video has no sound. You can cut ranges by hand.";
-"editor.markHint" = "Drag on the timeline to mark a range.";
+"editor.markHint" = "Drag on the waveform to mark a range. You can move the chosen range or stretch it by its edges.";
 "editor.marked" = "Marked from %@ to %@";
 "editor.previewing" = "Playing the join";
-"editor.original" = "Showing the original";
+"editor.original" = "Original: nothing is skipped";
 "editor.nothingLeft" = "The whole video is marked to be cut.";
 "editor.pending" = "Not reviewed: %d";
 "decision.pending" = "Not reviewed";
@@ -87,3 +87,13 @@
 "error.export" = "macOS couldn’t finish the video. Try again. %@";
 "welcome.inUse" = "That work is open in another window. Close it before deleting.";
 "uninstall.onlyData" = "macOS won’t let Tijera move to the Trash. Delete your saved work anyway? After that, just drag the app to the Trash.";
+"command.markStart" = "Mark start";
+"command.markEnd" = "Mark end";
+"command.deselect" = "Deselect";
+"editor.view" = "View";
+"editor.view.original" = "Original";
+"editor.view.cuts" = "With cuts";
+"editor.withCuts" = "With cuts: cut parts are skipped";
+"editor.noCuts" = "With cuts: nothing cut yet";
+"editor.step" = "Change silence";
+"editor.nothingSelected" = "Nothing selected";

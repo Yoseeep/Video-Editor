@@ -15,7 +15,8 @@ struct TimelineView: NSViewRepresentable {
         view.model = model
         if let geometry { view.adopt(geometry) }
         view.update(segments: model.review.segments, selection: model.selection, marked: model.markedRange,
-                    envelope: model.envelope, duration: model.review.duration, position: model.position)
+                    envelope: model.envelope, duration: model.review.duration, position: model.position,
+                    skipsCuts: !model.showsOriginal)
     }
 }
 
@@ -25,13 +26,19 @@ final class TimelineNSView: NSView {
     var onGeometry: ((TimelineGeometry) -> Void)?
     private(set) var geometry = TimelineGeometry(duration: 0, width: 1, zoom: 1, offset: 0)
     private var segments: [Segment] = [], selection: UUID?, marked: TimeRange?, envelope: LevelEnvelope?
+    private var lastAdopted: TimelineGeometry?
+    private var sent: [TimelineGeometry] = []
     private var position = 0.0
+    private var skipsCuts = false
     private var drag: Drag?
     /// Va en su propia vista para no volver a dibujar la onda 30 veces por segundo.
     let playhead = Playhead()
 
+    private enum Target: Equatable { case segment(UUID), marked }
     private enum Drag {
-        case start(UUID, TimeRange), end(UUID, TimeRange), mark(Double)
+        /// `from` es el instante donde se pulsó.
+        case move(Target, TimeRange.Part, original: TimeRange, from: Double)
+        case mark(from: Double)
     }
 
     private let labelHeight = 22.0
@@ -46,23 +53,32 @@ final class TimelineNSView: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
+    /// Posición que manda la ventana. Las que vienen de un gesto de esta vista llegan tarde y no deben deshacer los siguientes.
     func adopt(_ new: TimelineGeometry) {
+        guard new != lastAdopted else { return }
+        lastAdopted = new
+        if let index = sent.firstIndex(of: new) {
+            sent.removeFirst(index + 1)
+            return
+        }
+        sent = []
         guard new.zoom != geometry.zoom || new.offset != geometry.offset else { return }
         geometry = TimelineGeometry(duration: geometry.duration, width: bounds.width, zoom: new.zoom, offset: new.offset)
         refresh()
     }
 
-    func update(segments: [Segment], selection: UUID?, marked: TimeRange?, envelope: LevelEnvelope?, duration: Double, position: Double) {
+    func update(segments: [Segment], selection: UUID?, marked: TimeRange?, envelope: LevelEnvelope?, duration: Double, position: Double, skipsCuts: Bool) {
         self.position = position
         defer { placePlayhead() }
         let isSame = segments == self.segments && selection == self.selection && marked == self.marked && envelope == self.envelope
-            && duration == geometry.duration && bounds.width == geometry.width
+            && duration == geometry.duration && bounds.width == geometry.width && skipsCuts == self.skipsCuts
         guard !isSame else { return }
         if selection != self.selection, let segment = segments.first(where: { $0.id == selection }) {
             setGeometry(geometry.revealing(segment.range.start))
         }
         if case .none = drag { self.segments = segments; self.marked = marked }
         self.selection = selection
+        self.skipsCuts = skipsCuts
         self.envelope = envelope
         if duration != geometry.duration || bounds.width != geometry.width {
             setGeometry(TimelineGeometry(duration: duration, width: bounds.width, zoom: geometry.zoom, offset: geometry.offset))
@@ -89,6 +105,7 @@ final class TimelineNSView: NSView {
     private func setGeometry(_ new: TimelineGeometry) {
         guard new != geometry else { return }
         geometry = new
+        sent.append(new)
         onGeometry?(new)
         refresh()
     }
@@ -118,7 +135,10 @@ final class TimelineNSView: NSView {
         NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).addClip()
         drawWave()
         for (index, segment) in segments.enumerated() { draw(segment, number: index + 1) }
-        if let marked { fill(marked, .controlAccentColor, alpha: 0.3) }
+        if let marked {
+            fill(marked, .controlAccentColor, alpha: 0.3)
+            drawHandles(marked, .controlAccentColor)
+        }
     }
 
     private func drawWave() {
@@ -146,8 +166,39 @@ final class TimelineNSView: NSView {
         NSRect(x: x, y: 0, width: width, height: bounds.height).fill(using: .sourceOver)
     }
 
+    /// Con los cortes puestos, lo recortado se ve tachado porque la reproducción se lo salta.
+    private func drawSkipped(_ range: TimeRange) {
+        let x = geometry.x(for: range.start), width = max(geometry.x(for: range.end) - x, 2)
+        let area = NSRect(x: x, y: labelHeight, width: width, height: bounds.height - labelHeight)
+        guard x < bounds.width, x + width > 0 else { return }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        area.clip()
+        NSColor.textBackgroundColor.setFill()
+        area.fill()
+        let stripes = NSBezierPath()
+        for start in stride(from: max(x, 0) - bounds.height, to: min(x + width, bounds.width), by: 7) {
+            stripes.move(to: NSPoint(x: start, y: bounds.height))
+            stripes.line(to: NSPoint(x: start + bounds.height, y: 0))
+        }
+        NSColor.systemRed.withAlphaComponent(0.55).setStroke()
+        stripes.stroke()
+    }
+
+    /// Tiradores en los bordes, para que se vea que se pueden arrastrar.
+    private func drawHandles(_ range: TimeRange, _ color: NSColor) {
+        for time in [range.start, range.end] {
+            let handle = NSBezierPath(roundedRect: NSRect(x: geometry.x(for: time) - 3, y: bounds.midY - 13, width: 6, height: 26), xRadius: 3, yRadius: 3)
+            color.setFill()
+            handle.fill()
+            NSColor.white.setStroke()
+            handle.stroke()
+        }
+    }
+
     private func draw(_ segment: Segment, number: Int) {
         let color = Self.color(segment.decision), selected = segment.id == selection
+        if skipsCuts, segment.decision == .cut { drawSkipped(segment.range) }
         fill(segment.range, color, alpha: selected ? 0.4 : 0.22)
         let x = geometry.x(for: segment.range.start), width = max(geometry.x(for: segment.range.end) - x, 2)
         guard x < bounds.width, x + width > 0 else { return }
@@ -156,6 +207,7 @@ final class TimelineNSView: NSView {
             let border = NSBezierPath(rect: NSRect(x: x, y: 1, width: width, height: bounds.height - 2))
             border.lineWidth = 2
             border.stroke()
+            drawHandles(segment.range, color)
         }
         let font = NSFont.systemFont(ofSize: 12, weight: selected ? .bold : .medium)
         for text in ["\(number) \(Self.symbol(segment.decision))", Self.symbol(segment.decision)] {
@@ -169,30 +221,43 @@ final class TimelineNSView: NSView {
 
     // MARK: Ratón
 
+    /// Lo que se puede mover y estirar: el tramo marcado o el silencio elegido.
+    private var adjustable: (target: Target, range: TimeRange)? {
+        if let marked { return (.marked, marked) }
+        return segments.first { $0.id == selection }.map { (.segment($0.id), $0.range) }
+    }
+
     override func mouseDown(with event: NSEvent) {
         let x = convert(event.locationInWindow, from: nil).x, time = geometry.time(at: x)
-        if let current = segments.first(where: { $0.id == selection }) {
-            if abs(x - geometry.x(for: current.range.start)) < 6 { drag = .start(current.id, current.range); return }
-            if abs(x - geometry.x(for: current.range.end)) < 6 { drag = .end(current.id, current.range); return }
-        }
-        if let hit = segments.first(where: { $0.range.start <= time && time <= $0.range.end }) {
-            model?.markedRange = nil
+        if let (target, range) = adjustable, let part = geometry.part(of: range, at: x) {
+            drag = .move(target, part, original: range, from: time)
+        } else if let hit = segments.first(where: { $0.range.start <= time && time <= $0.range.end }) {
             model?.select(hit)
+            // Así se puede elegir y mover en un solo gesto.
+            drag = .move(.segment(hit.id), .whole, original: hit.range, from: time)
         } else {
-            drag = .mark(time)
-            model?.markedRange = nil
+            // Pulsar fuera deselecciona; arrastrar marca un tramo nuevo.
+            model?.perform(.deselect)
             model?.seek(to: time)
+            drag = .mark(from: time)
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
         let time = geometry.time(at: convert(event.locationInWindow, from: nil).x)
         switch drag {
-        case .start(let id, let range): preview(id, TimeRange(start: min(time, range.end - 0.05), end: range.end))
-        case .end(let id, let range): preview(id, TimeRange(start: range.start, end: max(time, range.start + 0.05)))
-        case .mark(let from) where abs(geometry.x(for: time) - geometry.x(for: from)) > 3:
-            marked = TimeRange(start: min(from, time), end: max(from, time))
-        default: break
+        case .move(let target, let part, let original, let from):
+            // Un temblor al pulsar no mueve nada.
+            guard abs(geometry.x(for: time) - geometry.x(for: from)) > 3 || range(of: target) != original else { return }
+            let new = original.dragged(part, by: time - from, within: limits(of: target))
+            switch target {
+            case .marked: setMarked(new)
+            case .segment(let id): if let index = segments.firstIndex(where: { $0.id == id }) { segments[index].range = new }
+            }
+        case .mark(let from):
+            guard abs(geometry.x(for: time) - geometry.x(for: from)) > 3 || marked != nil else { return }
+            setMarked(TimeRange(start: min(from, time), end: max(from, time)))
+        case nil: return
         }
         needsDisplay = true
     }
@@ -200,19 +265,37 @@ final class TimelineNSView: NSView {
     override func mouseUp(with event: NSEvent) {
         let finished = drag
         drag = nil
-        switch finished {
-        case .start(let id, let original), .end(let id, let original):
-            if let range = segments.first(where: { $0.id == id })?.range, range != original { model?.setRange(id, range) }
-        case .mark: model?.markedRange = marked
-        case nil: break
+        if case .move(let target, _, let original, let from) = finished {
+            if case .segment(let id) = target, let range = segments.first(where: { $0.id == id })?.range, range != original {
+                model?.setRange(id, range)
+            } else if case .marked = target, marked == original {
+                model?.seek(to: from)
+            }
+        }
+        refresh()
+    }
+
+    private func range(of target: Target) -> TimeRange? {
+        switch target {
+        case .marked: marked
+        case .segment(let id): segments.first { $0.id == id }?.range
         }
     }
 
-    private func preview(_ id: UUID, _ range: TimeRange) {
-        guard let index = segments.firstIndex(where: { $0.id == id }) else { return }
-        let before = index > 0 ? segments[index - 1].range.end : 0
-        let after = index + 1 < segments.count ? segments[index + 1].range.start : geometry.duration
-        segments[index].range = TimeRange(start: max(range.start, before), end: min(range.end, after))
+    private func setMarked(_ range: TimeRange) {
+        guard range.duration > 0 else { return }
+        marked = range
+        model?.markedRange = range
+    }
+
+    /// Un silencio no puede pisar a sus vecinos. Un tramo marcado puede ir por todo el vídeo.
+    private func limits(of target: Target) -> TimeRange {
+        var limits = TimeRange(start: 0, end: geometry.duration)
+        if case .segment(let id) = target, let index = segments.firstIndex(where: { $0.id == id }) {
+            if index > 0 { limits.start = segments[index - 1].range.end }
+            if index + 1 < segments.count { limits.end = segments[index + 1].range.start }
+        }
+        return limits
     }
 
     override func magnify(with event: NSEvent) {
@@ -225,10 +308,16 @@ final class TimelineNSView: NSView {
     }
 
     override func resetCursorRects() {
-        guard let current = segments.first(where: { $0.id == selection }) else { return }
-        for time in [current.range.start, current.range.end] {
-            addCursorRect(NSRect(x: geometry.x(for: time) - 6, y: 0, width: 12, height: bounds.height), cursor: .resizeLeftRight)
-        }
+        guard let range = adjustable?.range else { return }
+        let start = geometry.x(for: range.start), end = geometry.x(for: range.end)
+        addCursor(.openHand, from: start, to: end)
+        for x in [start, end] { addCursor(.resizeLeftRight, from: x - 6, to: x + 6) }
+    }
+
+    /// Al ampliar, el tramo puede quedar fuera de la vista. macOS cierra la app si recibe una zona que no existe.
+    private func addCursor(_ cursor: NSCursor, from start: Double, to end: Double) {
+        let area = NSRect(x: start, y: 0, width: end - start, height: bounds.height).intersection(bounds)
+        if !area.isEmpty { addCursorRect(area, cursor: cursor) }
     }
 
     // MARK: VoiceOver

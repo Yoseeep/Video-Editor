@@ -83,31 +83,57 @@ struct EditorView: View {
             PlayerView(player: model.player)
                 .clipShape(.rect(cornerRadius: 8))
                 .overlay(alignment: .topLeading) {
-                    if model.isPreviewingJoin { badge(L("editor.previewing")) } else if model.showsOriginal { badge(L("editor.original")) }
+                    if model.isPreviewingJoin {
+                        badge(L("editor.previewing"), "ear", .purple)
+                    } else if model.showsOriginal {
+                        badge(L("editor.original"), "film", .gray)
+                    } else {
+                        badge(L(model.review.cuts.isEmpty ? "editor.noCuts" : "editor.withCuts"), "scissors", .blue)
+                    }
                 }
             HStack(spacing: 10) {
                 Button { model.perform(.playPause) } label: { Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").frame(width: 16) }
                     .accessibilityLabel(AppCommand.playPause.title)
                     .help("\(AppCommand.playPause.title) (\(AppCommand.playPause.keyLabel))")
-                Text(formatTime(model.position)).monospacedDigit()
+                Text("\(formatTime(model.shownTime.position)) / \(formatTime(model.shownTime.total))").monospacedDigit().lineLimit(1).fixedSize()
+                Picker(L("editor.view"), selection: $model.showsOriginal) {
+                    Text(L("editor.view.original")).tag(true)
+                    Text(L("editor.view.cuts")).tag(false)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("\(AppCommand.toggleOriginal.title) (\(AppCommand.toggleOriginal.keyLabel))")
+                KeyCap(AppCommand.toggleOriginal.keyLabel)
                 CommandButton(command: .undo, model: model)
                 CommandButton(command: .redo, model: model)
-                CommandButton(command: .toggleOriginal, model: model)
                 Spacer()
                 Text(L("editor.pending", model.review.pendingCount)).monospacedDigit().foregroundStyle(.secondary)
                 Button { zoom(0.5) } label: { Image(systemName: "minus.magnifyingglass") }.accessibilityLabel(L("timeline.zoomOut")).help(L("timeline.zoomOut"))
                 Button { zoom(2) } label: { Image(systemName: "plus.magnifyingglass") }.accessibilityLabel(L("timeline.zoomIn")).help(L("timeline.zoomIn"))
             }
-            TimelineView(model: model, geometry: $geometry).frame(height: 110)
+            VStack(alignment: .leading, spacing: 5) {
+                TimelineView(model: model, geometry: $geometry).frame(height: 110)
+                Text(L("editor.markHint")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
             SegmentBar(model: model)
             Divider()
             HStack(spacing: 16) {
                 hint(.playPause)
-                hint(.previous)
-                hint(.next)
-                hint(.showShortcuts)
+                HStack(spacing: 5) {
+                    ForEach([AppCommand.previous, .next]) { command in
+                        Button { model.perform(command) } label: { KeyCap(command.keyLabel) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(command.title)
+                            .help(command.title)
+                            .disabled(!model.isEnabled(command))
+                    }
+                    Text(L("editor.step")).accessibilityHidden(true)
+                }
+                hint(.markStart)
+                hint(.markEnd)
                 Spacer()
-                Text(L("editor.markHint")).foregroundStyle(.secondary)
+                hint(.showShortcuts)
             }
             .font(.callout)
             .lineLimit(1)
@@ -121,8 +147,14 @@ struct EditorView: View {
             .disabled(!model.isEnabled(command))
     }
 
-    private func badge(_ text: String) -> some View {
-        Text(text).font(.callout.bold()).padding(.horizontal, 10).padding(.vertical, 5).background(.regularMaterial, in: .capsule).padding(10)
+    private func badge(_ text: String, _ icon: String, _ color: Color) -> some View {
+        Label(text, systemImage: icon)
+            .font(.callout.bold())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(color.mix(with: .black, by: 0.35), in: .capsule)
+            .padding(10)
     }
 
     private func progress(_ text: String, _ value: Double) -> some View {

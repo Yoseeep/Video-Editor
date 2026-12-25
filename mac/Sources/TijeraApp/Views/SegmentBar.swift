@@ -10,6 +10,12 @@ struct SegmentBar: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 status
+                if model.isEnabled(.deselect) {
+                    Button { model.perform(.deselect) } label: { HStack(spacing: 5) { Image(systemName: "xmark"); KeyCap(AppCommand.deselect.keyLabel) } }
+                        .accessibilityLabel(AppCommand.deselect.title)
+                        .help("\(AppCommand.deselect.title) (\(AppCommand.deselect.keyLabel))")
+                        .fixedSize()
+                }
                 Spacer(minLength: 12)
                 if model.markedRange != nil {
                     CommandButton(command: .markRange, model: model, tint: .red)
@@ -50,7 +56,8 @@ struct SegmentBar: View {
             .monospacedDigit()
             .lineLimit(1)
         } else {
-            Text(model.envelope == nil ? L("editor.noAudio") : L("editor.none"))
+            Text(model.envelope == nil ? L("editor.noAudio") : model.review.segments.isEmpty ? L("editor.none") : L("editor.nothingSelected"))
+                .foregroundStyle(.secondary)
         }
     }
 

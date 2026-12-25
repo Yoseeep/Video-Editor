@@ -1,3 +1,5 @@
+import TijeraCore
+
 /// Conversión entre tiempo y posición horizontal, con acercamiento y desplazamiento.
 struct TimelineGeometry: Equatable {
     let duration: Double
@@ -37,5 +39,14 @@ struct TimelineGeometry: Equatable {
     func revealing(_ time: Double) -> TimelineGeometry {
         if time >= offset, time <= offset + visibleDuration { return self }
         return TimelineGeometry(duration: duration, width: width, zoom: zoom, offset: time - visibleDuration / 4)
+    }
+
+    /// Qué parte del tramo se agarra en `x`. Fuera de él hay unos puntos de margen para acertar con los bordes.
+    func part(of range: TimeRange, at x: Double) -> TimeRange.Part? {
+        let first = self.x(for: range.start), last = self.x(for: range.end)
+        let inside = min(6, (last - first) / 4)
+        if x >= first - 6, x <= first + inside { return .start }
+        if x >= last - inside, x <= last + 6 { return .end }
+        return first < x && x < last ? .whole : nil
     }
 }

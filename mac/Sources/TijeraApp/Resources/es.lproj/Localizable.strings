@@ -6,7 +6,7 @@
 "command.cutAll" = "Cortar todos";
 "command.markRange" = "Cortar tramo marcado";
 "command.previewJoin" = "Escuchar unión";
-"command.toggleOriginal" = "Ver original";
+"command.toggleOriginal" = "Original o con cortes";
 "command.undo" = "Deshacer";
 "command.redo" = "Rehacer";
 "command.export" = "Exportar…";
@@ -59,10 +59,10 @@
 "editor.duration" = "Dura %@, quedará en %@";
 "editor.none" = "No he encontrado silencios. Prueba a subir la sensibilidad.";
 "editor.noAudio" = "Este vídeo no tiene sonido. Puedes cortar tramos a mano.";
-"editor.markHint" = "Arrastra sobre la línea de tiempo para marcar un tramo.";
+"editor.markHint" = "Arrastra sobre la onda para marcar un tramo. El tramo elegido se puede mover y estirar por los bordes.";
 "editor.marked" = "Tramo marcado de %@ a %@";
 "editor.previewing" = "Escuchando la unión";
-"editor.original" = "Viendo el original";
+"editor.original" = "Original: no se salta nada";
 "editor.nothingLeft" = "Has marcado todo el vídeo para cortar.";
 "editor.pending" = "Sin revisar: %d";
 "decision.pending" = "Sin revisar";
@@ -87,3 +87,13 @@
 "error.export" = "macOS no ha podido terminar el vídeo. Inténtalo de nuevo. %@";
 "welcome.inUse" = "Ese trabajo está abierto en otra ventana. Ciérrala antes de borrarlo.";
 "uninstall.onlyData" = "macOS no deja mover Tijera a la Papelera. ¿Borrar tus trabajos guardados de todas formas? Después solo tendrás que arrastrar la app a la Papelera.";
+"command.markStart" = "Marcar inicio";
+"command.markEnd" = "Marcar fin";
+"command.deselect" = "Deseleccionar";
+"editor.view" = "Ver";
+"editor.view.original" = "Original";
+"editor.view.cuts" = "Con cortes";
+"editor.withCuts" = "Con cortes: se salta lo recortado";
+"editor.noCuts" = "Con cortes: aún no has cortado nada";
+"editor.step" = "Cambiar de silencio";
+"editor.nothingSelected" = "Nada seleccionado";

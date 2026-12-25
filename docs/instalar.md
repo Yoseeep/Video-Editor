@@ -14,12 +14,14 @@ Solo hay que hacerlo una vez por versión.
 
 1. Suelta un vídeo en la ventana.
 2. Revisa cada silencio: **C** lo corta y **D** lo deja. **E** reproduce cómo quedaría la unión.
-3. Exporta con **⌘E**. El vídeo original no se modifica.
+3. Para cortar otra parte, arrastra sobre la onda, o pulsa **I** donde empieza y **F** donde acaba. El tramo se puede mover y estirar por los bordes. **Esc** lo deselecciona.
+4. Con **O** cambias entre el original y el resultado con cortes.
+5. Exporta con **⌘E**. El vídeo original no se modifica.
 
 La tecla **?** enseña todos los atajos.
 
 ## Quitar
 
-En el menú **Tijera**, elige **Desinstalar Tijera…**. Borra los trabajos guardados, los ajustes y el conversor, y manda la app a la Papelera. Tus vídeos no se tocan.
+En el menú **Tijera**, elige **Desinstalar Tijera…**. Borra los trabajos guardados, los ajustes, el conversor y los informes de fallos de la app, y manda la app a la Papelera. Tus vídeos no se tocan.
 
 Si solo arrastras la app a la Papelera, sus datos se quedan en tu carpeta Biblioteca.
