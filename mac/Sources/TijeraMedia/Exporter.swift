@@ -18,10 +18,10 @@ public enum Exporter {
         nonisolated(unsafe) let media = edited
         let temporary: URL
         do {
-            temporary = try await StallGuard.run(limit: .seconds(30), attempts: 2) { alive in
+            temporary = try await StallGuard.run(limit: .seconds(30), attempts: 2) { attempt in
                 let file = folder.appending(path: "\(UUID().uuidString).mp4")
                 try await write(media, preset: preset, to: file) { value in
-                    alive(value)
+                    attempt.alive(value)
                     progress(value)
                 }
                 return file

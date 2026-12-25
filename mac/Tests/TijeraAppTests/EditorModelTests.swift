@@ -175,4 +175,108 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
         await model.open(URL(filePath: "/no/existe.mp4"))
         #expect(model.phase == .failed(L("error.missing")))
     }
+
+    // MARK: Que nada se corte sin querer
+
+    @Test func anotherVideoWithTheSameNameStartsFresh() async throws {
+        let (first, url) = try await opened()
+        first.perform(.cut)
+        await first.close()
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: try await FixtureMaker.video(duration: 14, silences: [r(2, 3)]))
+        let second = model()
+        await second.open(url)
+        #expect(second.phase == .ready)
+        #expect(second.review.cuts.isEmpty && abs(second.review.duration - 14) < 0.1)
+        let third = model()
+        await third.open(project: try #require(store.list().last).project)
+        #expect(third.phase == .sourceMissing && third.relocationFailed)
+        #expect(third.review.cuts.count == 1)
+    }
+
+    @Test func markedRangeIsWhatGetsCut() async throws {
+        let (model, _) = try await opened()
+        model.markedRange = r(4, 5)
+        #expect(!model.isEnabled(.keep) && !model.isEnabled(.previewJoin))
+        model.perform(.cut)
+        #expect(model.review.cuts == [r(4, 5)])
+        #expect(model.review.pendingCount == 2)
+        model.markedRange = r(4, 5)
+        model.perform(.next)
+        #expect(model.markedRange == nil)
+    }
+
+    @Test func undoReturnsToWhatItRestored() async throws {
+        let (model, _) = try await opened()
+        let ids = model.review.segments.map(\.id)
+        model.perform(.keep)
+        #expect(model.selection == ids[1])
+        model.perform(.undo)
+        #expect(model.selection == ids[0])
+        model.perform(.redo)
+        #expect(model.selection == ids[0])
+    }
+
+    @Test func undoingAManualCutSelectsNothingElse() async throws {
+        let (model, _) = try await opened()
+        model.markedRange = r(4, 5)
+        model.perform(.cut)
+        model.perform(.undo)
+        #expect(model.selection == nil)
+        #expect(!model.isEnabled(.cut))
+    }
+
+    // MARK: Que no se pierda trabajo
+
+    @Test func sameVideoOpensInOneWindowOnly() async throws {
+        let windows = OpenWork()
+        let url = try await FixtureMaker.video(duration: 10, silences: [r(2, 3)])
+        let first = EditorModel(store: store, converterFolder: store.root, openWork: windows)
+        var shown = 0
+        first.bringToFront = { shown += 1 }
+        await first.open(url)
+        let second = EditorModel(store: store, converterFolder: store.root, openWork: windows)
+        await second.open(url)
+        #expect(second.phase == .empty && shown == 1)
+        await second.open(project: try #require(store.list().first).project)
+        #expect(second.phase == .empty && shown == 2)
+        #expect(windows.contains(try #require(store.list().first).project.id))
+        await first.close()
+        await second.open(url)
+        #expect(second.phase == .ready)
+    }
+
+    @Test func closingWithoutChangesDoesNotWrite() async throws {
+        let (model, _) = try await opened()
+        let project = try #require(store.list().first).project
+        try store.delete(project.id)
+        await model.close()
+        #expect(store.list().isEmpty)
+    }
+
+    @Test func missingSourceKeepsSettings() async throws {
+        let (first, url) = try await opened()
+        first.settings.minimumDuration = 1.5
+        first.perform(.cut)
+        let settings = first.settings
+        await first.close()
+        try FileManager.default.removeItem(at: url)
+        let second = model()
+        await second.open(project: try #require(store.list().first).project)
+        #expect(second.phase == .sourceMissing)
+        await second.close()
+        #expect(store.list().first?.project.settings == settings)
+    }
+
+    @Test func openingCanBeCancelled() async throws {
+        let model = model()
+        let url = try await FixtureMaker.video(duration: 1_200)
+        model.begin { await $0.open(url) }
+        while model.phase == .empty { try await Task.sleep(for: .milliseconds(1)) }
+        await model.cancelOpening()
+        #expect(model.phase == .empty && model.sourceURL == nil)
+        #expect(store.list().isEmpty)
+        let other = try await FixtureMaker.video(duration: 4)
+        await model.open(other)
+        #expect(model.phase == .ready)
+    }
 }

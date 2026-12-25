@@ -7,6 +7,10 @@ import Testing
         #expect(Set(AppCommand.allCases.map(\.key)).count == AppCommand.allCases.count)
     }
 
+    @Test func holdingAKeyOnlyRepeatsMovement() {
+        #expect(AppCommand.allCases.filter(\.repeats) == [.previous, .next])
+    }
+
     @Test func keysFindTheirCommand() {
         #expect(AppCommand.matching(characters: " ") == .playPause)
         #expect(AppCommand.matching(characters: "c") == .cut)

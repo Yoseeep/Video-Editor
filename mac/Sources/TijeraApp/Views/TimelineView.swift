@@ -27,6 +27,7 @@ final class TimelineNSView: NSView {
     private var segments: [Segment] = [], selection: UUID?, marked: TimeRange?, envelope: LevelEnvelope?
     private var position = 0.0
     private var drag: Drag?
+    let playhead = NSView()
 
     private enum Drag {
         case start(UUID, TimeRange), end(UUID, TimeRange), mark(Double)

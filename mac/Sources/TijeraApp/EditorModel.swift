@@ -59,7 +59,11 @@ final class EditorModel {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [Any] = []
 
-    init(store: ProjectStore, converterFolder: URL) {
+    var bringToFront: () -> Void = {}
+    func begin(_ work: @escaping (EditorModel) async -> Void) { Task { await work(self) } }
+    func cancelOpening() async {}
+
+    init(store: ProjectStore, converterFolder: URL, openWork: OpenWork = OpenWork()) {
         self.store = store
         self.converterFolder = converterFolder
         observePlayer()

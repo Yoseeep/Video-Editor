@@ -6,6 +6,8 @@ public struct Project: Codable, Identifiable, Equatable, Sendable {
     public let id: UUID
     public var sourcePath: String
     public var bookmark: Data
+    /// Para no aplicar los cortes a otro vídeo guardado con el mismo nombre.
+    public var stamp: SourceStamp?
     /// Nombre de la copia convertida dentro de la carpeta del trabajo, si hizo falta.
     public var convertedFile: String?
     public var settings: SilenceSettings

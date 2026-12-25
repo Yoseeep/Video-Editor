@@ -57,4 +57,20 @@ import Testing
         #expect(!exists(rewritten))
         #expect(exists(neighbour))
     }
+
+    private struct CannotMove: Error {}
+
+    @Test @MainActor func canStillRemoveDataWhenTheAppCannotBeMoved() async throws {
+        let work = try create("Library/Application Support/\(id)/Trabajos/a/project.json")
+        #expect(try await !uninstaller.run(moveApp: { throw CannotMove() }, removeDataAnyway: { false }))
+        #expect(exists(work))
+        #expect(try await uninstaller.run(moveApp: { throw CannotMove() }, removeDataAnyway: { true }))
+        #expect(!exists(work))
+    }
+
+    @Test @MainActor func doesNotAskWhenTheAppCanBeMoved() async throws {
+        let work = try create("Library/Application Support/\(id)/Trabajos/a/project.json")
+        #expect(try await uninstaller.run(moveApp: {}, removeDataAnyway: { Issue.record("no debe preguntar"); return false }))
+        #expect(!exists(work))
+    }
 }

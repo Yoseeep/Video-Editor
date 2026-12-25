@@ -60,4 +60,41 @@ import Testing
     @Test func emptyStoreListsNothing() {
         #expect(ProjectStore(root: root).list().isEmpty)
     }
+
+    @Test func findsOnlyTheSameContent() throws {
+        let store = ProjectStore(root: root)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let video = root.appending(path: "a.mp4")
+        try Data(repeating: 1, count: 300_000).write(to: video)
+        var p = project(video.path)
+        p.stamp = try #require(SourceStamp(of: video))
+        try store.save(p)
+        #expect(store.find(sourcePath: video.path, stamp: SourceStamp(of: video))?.id == p.id)
+        var other = Data(repeating: 1, count: 300_000)
+        other[299_999] = 2
+        try other.write(to: video)
+        #expect(SourceStamp(of: video) != p.stamp)
+        #expect(store.find(sourcePath: video.path, stamp: SourceStamp(of: video)) == nil)
+        #expect(SourceStamp(of: root.appending(path: "no-existe")) == nil)
+    }
+
+    @Test func sweepRemovesOnlyAbandonedConversions() throws {
+        let store = ProjectStore(root: root), files = FileManager.default
+        var kept = project("/v/a.mkv")
+        kept.convertedFile = "convertido-1.mov"
+        let broken = project("/v/b.mkv"), abandoned = UUID()
+        try store.save(kept)
+        try store.save(broken)
+        try Data("{".utf8).write(to: store.folder(for: broken.id).appending(path: "project.json"))
+        try files.createDirectory(at: store.folder(for: abandoned), withIntermediateDirectories: true)
+        try files.createDirectory(at: root.appending(path: "otra carpeta"), withIntermediateDirectories: true)
+        let left = [store.folder(for: kept.id).appending(path: "convertido-1.mov"), store.folder(for: broken.id).appending(path: "convertido-3.mov")]
+        let gone = [store.folder(for: kept.id).appending(path: "convertido-2.mov"), store.folder(for: abandoned).appending(path: "convertido-4.mov")]
+        for file in left + gone { try Data("x".utf8).write(to: file) }
+        store.sweep()
+        #expect(left.allSatisfy { files.fileExists(atPath: $0.path) })
+        #expect(!gone.contains { files.fileExists(atPath: $0.path) })
+        #expect(!files.fileExists(atPath: store.folder(for: abandoned).path))
+        #expect(files.fileExists(atPath: root.appending(path: "otra carpeta").path))
+    }
 }

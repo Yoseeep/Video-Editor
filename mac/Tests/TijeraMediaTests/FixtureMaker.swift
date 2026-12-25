@@ -18,7 +18,7 @@ struct FixtureMaker {
     static func video(duration: Double, silences: [TimeRange]? = [], secondTrack: [TimeRange]? = nil,
                       size: CGSize = CGSize(width: 160, height: 90), fps: Int = 10, audioOffset: Double = 0,
                       transform: CGAffineTransform = .identity, codec: AVVideoCodecType = .h264,
-                      beepAndFlashEvery interval: Int? = nil) async throws -> URL {
+                      beepAndFlashEvery interval: Int? = nil, secondTrackEnabled: Bool = true) async throws -> URL {
         let url = try folder().appending(path: "video.mov")
         nonisolated(unsafe) let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         nonisolated(unsafe) let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -37,6 +37,7 @@ struct FixtureMaker {
                 AVLinearPCMIsNonInterleaved: false,
             ]), silences: silences)
         }
+        if secondTrack != nil { audio.last?.input.marksOutputTrackAsEnabled = secondTrackEnabled }
         audio.forEach { writer.add($0.input) }
         guard writer.startWriting() else { throw writer.error! }
         writer.startSession(atSourceTime: .zero)

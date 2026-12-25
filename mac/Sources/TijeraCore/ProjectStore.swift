@@ -31,6 +31,10 @@ public final class ProjectStore: Sendable {
             .sorted { $0.0.updatedAt > $1.0.updatedAt }
     }
 
+    /// STUB
+    public func find(sourcePath: String, stamp: SourceStamp?) -> Project? { find(sourcePath: sourcePath) }
+    public func sweep() {}
+
     public func find(sourcePath: String) -> Project? {
         list().first { $0.project.sourcePath == sourcePath }?.project
     }

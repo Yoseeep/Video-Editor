@@ -11,6 +11,12 @@ struct Uninstaller {
             .map { home.appending(path: "Library/\($0)") }
     }
 
+    @MainActor func run(moveApp: () async throws -> Void, removeDataAnyway: () -> Bool) async throws -> Bool {
+        do { try await moveApp() } catch { return false }
+        try removeData()
+        return true
+    }
+
     func removeData() throws {
         for path in paths where FileManager.default.fileExists(atPath: path.path) {
             try FileManager.default.removeItem(at: path)

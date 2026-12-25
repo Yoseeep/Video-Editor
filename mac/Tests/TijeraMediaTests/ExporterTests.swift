@@ -176,4 +176,31 @@ private func flashesAndBeeps(_ asset: AVAsset) async throws -> (flashes: [Double
         _ = try await export(url, cuts: [r(1, 2)])
         #expect(try FixtureMaker.hash(url) == before)
     }
+
+    @Test func lateAudioStaysInPlace() async throws {
+        // El sonido empieza en 2 y calla en 5–6; al quitar 3–4, debe sonar de 2 a 4 y callar de 4 a 5.
+        let url = try await FixtureMaker.video(duration: 8, silences: [r(5, 6)], audioOffset: 2)
+        let envelope = try #require(try await AudioAnalyzer.envelope(of: export(url, cuts: [r(3, 4)])) { _ in })
+        let silences = SilenceDetector.detect(in: envelope, settings: .init(thresholdDB: -40, margin: 0))
+        #expect(silences.count == 2)
+        #expect(abs((silences.first?.end ?? 0) - 2) < 0.08, "\(silences)")
+        #expect(abs((silences.last?.start ?? 0) - 4) < 0.08 && abs((silences.last?.end ?? 0) - 5) < 0.08, "\(silences)")
+    }
+
+    @Test func disabledTracksStaySilent() async throws {
+        // Los iPhone guardan una versión alternativa del sonido en una pista desactivada.
+        let url = try await FixtureMaker.video(duration: 4, silences: [r(1, 3)], secondTrack: [], secondTrackEnabled: false)
+        let asset = AVURLAsset(url: url)
+        let envelope = try #require(try await AudioAnalyzer.envelope(of: asset) { _ in })
+        #expect(SilenceDetector.detect(in: envelope, settings: .init(thresholdDB: -40)).count == 1)
+        let edited = try await CompositionBuilder.build(from: asset, map: CutMap(duration: 4, cuts: []))
+        #expect(try await edited.composition.loadTracks(withMediaType: .audio).count == 1)
+    }
+
+    @Test func onlyOneOfEachAlternativeIsUsed() {
+        #expect(TrackSelection.choose([(1, true), (2, true), (3, true)], groups: [[1, 2]]) == [1, 3])
+        #expect(TrackSelection.choose([(1, false), (2, true)], groups: [[1, 2]]) == [2])
+        #expect(TrackSelection.choose([(1, true), (2, true)], groups: []) == [1, 2])
+        #expect(TrackSelection.choose([(1, false), (2, false)], groups: []) == [1])
+    }
 }

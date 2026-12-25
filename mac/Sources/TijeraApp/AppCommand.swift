@@ -14,6 +14,8 @@ enum AppCommand: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String { L("command.\(rawValue)") }
 
+    var repeats: Bool { true }
+
     var key: KeyStroke {
         switch self {
         case .playPause: KeyStroke(character: " ")
