@@ -76,10 +76,14 @@ private struct EditorCommands: Commands {
         }
         CommandMenu(L("menu.edit")) {
             // Los atajos de una tecla los atiende la ventana; aquí se muestran junto al nombre.
-            ForEach([AppCommand.playPause, .toggleOriginal, .previous, .next, .cut, .keep, .cutAll, .previewJoin, .markStart, .markEnd, .markRange, .deselect, .showShortcuts]) { command in
+            ForEach([AppCommand.playPause, .toggleOriginal, .previous, .next, .cut, .keep, .cutAll, .previewJoin, .markStart, .markEnd, .markRange, .deselect, .toggleCaptions, .showShortcuts]) { command in
                 Button("\(command.title)  (\(command.keyLabel))") { model?.perform(command) }
                     .disabled(model?.isEnabled(command) != true)
             }
+            Divider()
+            item(.splitCaption)
+            item(.mergeCaption)
+            item(.deleteCaption)
         }
     }
 

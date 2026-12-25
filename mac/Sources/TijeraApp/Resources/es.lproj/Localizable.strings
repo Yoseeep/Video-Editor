@@ -103,3 +103,7 @@
 "error.transcription" = "No se han podido generar los subtítulos. %@";
 "error.captionFileExists" = "Ya hay un archivo .srt con ese nombre.";
 "error.captionFile" = "El vídeo se ha guardado, pero no se ha podido escribir el archivo .srt.";
+"command.toggleCaptions" = "Subtítulos";
+"command.splitCaption" = "Dividir subtítulo";
+"command.mergeCaption" = "Unir con el siguiente";
+"command.deleteCaption" = "Borrar subtítulo";

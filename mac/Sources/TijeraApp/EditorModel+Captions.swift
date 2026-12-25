@@ -1,0 +1,158 @@
+import AVFoundation
+import TijeraCore
+import TijeraMedia
+
+typealias Transcribe = @Sendable (AVAsset, Locale, @escaping @Sendable (TranscriptionStep) -> Void) async throws -> [Word]
+
+enum CaptionPhase: Equatable {
+    case idle
+    case working(TranscriptionStep)
+    case failed(String)
+    case nothingHeard
+}
+
+/// Qué se hace con los subtítulos al exportar.
+enum CaptionExport: String, CaseIterable {
+    case none, burnedIn, file, both
+    var burnsIn: Bool { self == .burnedIn || self == .both }
+    var writesFile: Bool { self == .file || self == .both }
+}
+
+extension EditorModel {
+    // MARK: Generar
+
+    /// Escucha el vídeo entero, sin tener en cuenta los cortes. Mientras tanto se puede seguir editando.
+    func generateCaptions() {
+        guard phase == .ready, let asset else { return }
+        commitDraft()
+        let previous = captionTask, language = captionLanguage
+        previous?.cancel()
+        captionPhase = .working(.listening(0))
+        let lineLength = CaptionRenderer.lineLength(for: videoSize)
+        captionTask = Task {
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            do {
+                let words = try await transcribe(asset, Locale(identifier: language)) { [weak self] step in
+                    Task { @MainActor in if case .working = self?.captionPhase { self?.captionPhase = .working(step) } }
+                }
+                try Task.checkCancellation()
+                guard !words.isEmpty else { captionPhase = .nothingHeard; return }
+                commitDraft()
+                changeCaptions { track in
+                    track = CaptionTrack(language: language, captions: CaptionBuilder.build(words, lineLength: lineLength), style: track?.style ?? CaptionStyle())
+                }
+                selectedCaption = nil
+                captionPhase = .idle
+            } catch {
+                if !Task.isCancelled { captionPhase = .failed(describe(error)) }
+            }
+        }
+    }
+
+    func cancelCaptions() {
+        captionTask?.cancel()
+        if case .working = captionPhase { captionPhase = .idle }
+    }
+
+    /// Espera a que termine o se cancele la transcripción en marcha.
+    func settleCaptions() async {
+        await captionTask?.value
+    }
+
+    // MARK: Idioma
+
+    func loadCaptionLanguages() async {
+        guard captionLanguages.isEmpty else { return }
+        captionLanguages = await Transcriber.languages().map { $0.identifier(.bcp47) }
+        if captions == nil { captionLanguage = Self.bestLanguage(for: Locale.preferredLanguages, in: captionLanguages) }
+    }
+
+    /// El primero de sus idiomas que se pueda transcribir; si no hay ninguno, español.
+    static func bestLanguage(for preferred: [String], in available: [String]) -> String {
+        func code(_ identifier: String) -> Substring { identifier.prefix { $0 != "-" } }
+        for language in preferred + ["es-ES"] {
+            if available.contains(language) { return language }
+            let similar = available.filter { code($0) == code(language) }
+            let usual = ["es-ES", "en-US"].first(where: similar.contains)
+            if let found = usual ?? similar.first { return found }
+        }
+        return available.first ?? "es-ES"
+    }
+
+    // MARK: Corregir
+
+    var isTyping: Bool { captionDraft != nil }
+
+    /// El tramo del subtítulo elegido, si se está viendo el panel.
+    var captionRange: TimeRange? {
+        showsCaptions ? captions?.captions.first { $0.id == selectedCaption }?.range : nil
+    }
+
+    func editCaptions(_ change: (inout CaptionTrack) -> Void) {
+        changeCaptions { if $0 != nil { change(&$0!) } }
+    }
+
+    func type(_ text: String, in id: UUID) {
+        if captionDraft?.id != id { commitDraft() }
+        captionDraft = (id, text)
+    }
+
+    /// Convierte lo escrito en un paso que se puede deshacer.
+    func commitDraft() {
+        guard let draft = captionDraft else { return }
+        captionDraft = nil
+        editCaptions { $0.setText(draft.id, draft.text) }
+    }
+
+    func selectCaption(_ id: UUID) {
+        if captionDraft?.id != id { commitDraft() }
+        guard let caption = captions?.captions.first(where: { $0.id == id }) else { return }
+        selectedCaption = id
+        seek(to: caption.range.start)
+    }
+
+    func splitCaption() {
+        guard let selectedCaption else { return }
+        editCaptions { $0.split(selectedCaption, at: position) }
+    }
+
+    func mergeCaption() {
+        guard let selectedCaption else { return }
+        editCaptions { $0.merge(selectedCaption) }
+    }
+
+    func deleteCaption() {
+        guard let selectedCaption, let index = captions?.captions.firstIndex(where: { $0.id == selectedCaption }) else { return }
+        editCaptions { $0.remove(selectedCaption) }
+        let left = captions?.captions ?? []
+        self.selectedCaption = left.isEmpty ? nil : left[min(index, left.count - 1)].id
+    }
+
+    /// Después de deshacer, lleva a lo que ha cambiado.
+    func selectChangedCaption(from old: CaptionTrack?) {
+        guard let new = captions?.captions, let old = old?.captions else { selectedCaption = nil; return }
+        if let changed = new.first(where: { !old.contains($0) }) {
+            selectCaption(changed.id)
+        } else if !new.contains(where: { $0.id == selectedCaption }) {
+            selectedCaption = nil
+        }
+    }
+
+    // MARK: Exportar
+
+    /// Los subtítulos que quedan después de los cortes.
+    var finalCaptions: [ShownCaption] { captions?.shown(in: finalMap) ?? [] }
+
+    var captionOutput: CaptionOutput? {
+        guard let captions, captionExport != .none else { return nil }
+        return CaptionOutput(captions: finalCaptions, style: captions.style, burnsIn: captionExport.burnsIn, writesFile: captionExport.writesFile)
+    }
+
+    /// El `.srt` que ya existe y habría que sustituir al guardar ahí el vídeo.
+    func captionFileInTheWay(of video: URL) -> URL? {
+        guard captionExport.writesFile, !finalCaptions.isEmpty else { return nil }
+        let file = Exporter.captionFile(for: video)
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+}

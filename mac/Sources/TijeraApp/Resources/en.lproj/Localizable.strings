@@ -103,3 +103,7 @@
 "error.transcription" = "The subtitles couldn’t be generated. %@";
 "error.captionFileExists" = "There is already an .srt file with that name.";
 "error.captionFile" = "The video was saved, but the .srt file couldn’t be written.";
+"command.toggleCaptions" = "Subtitles";
+"command.splitCaption" = "Split subtitle";
+"command.mergeCaption" = "Merge with next";
+"command.deleteCaption" = "Delete subtitle";

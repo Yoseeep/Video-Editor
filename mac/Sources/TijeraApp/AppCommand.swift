@@ -9,7 +9,7 @@ struct KeyStroke: Hashable {
 
 /// Todas las acciones con atajo. Botones, menús, barra inferior y panel de atajos salen de aquí.
 enum AppCommand: String, CaseIterable, Identifiable {
-    case playPause, toggleOriginal, previous, next, cut, keep, cutAll, previewJoin, markStart, markEnd, markRange, deselect, undo, redo, export, showShortcuts
+    case playPause, toggleOriginal, previous, next, cut, keep, cutAll, previewJoin, markStart, markEnd, markRange, deselect, toggleCaptions, splitCaption, mergeCaption, deleteCaption, undo, redo, export, showShortcuts
 
     var id: Self { self }
     var title: String { L("command.\(rawValue)") }
@@ -31,6 +31,10 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .deselect: KeyStroke(character: "\u{1B}")
         case .previewJoin: KeyStroke(character: "e")
         case .toggleOriginal: KeyStroke(character: "o")
+        case .toggleCaptions: KeyStroke(character: "s")
+        case .splitCaption: KeyStroke(character: "d", command: true)
+        case .mergeCaption: KeyStroke(character: "j", command: true)
+        case .deleteCaption: KeyStroke(character: "\u{8}", command: true, shift: true)
         case .undo: KeyStroke(character: "z", command: true)
         case .redo: KeyStroke(character: "z", command: true, shift: true)
         case .export: KeyStroke(character: "e", command: true)
@@ -42,6 +46,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         let name = switch key.character {
         case " ": L("key.space")
         case "\u{1B}": "Esc"
+        case "\u{8}": "⌫"
         case "\u{F700}": "↑"
         case "\u{F701}": "↓"
         default: String(key.character).uppercased()
