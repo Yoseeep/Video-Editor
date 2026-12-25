@@ -1,6 +1,6 @@
 # Tijera para Mac, etapa 2: subtítulos. Plan de construcción
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Generar subtítulos en el propio Mac, corregirlos en una lista viendo el vídeo, y exportarlos grabados en la imagen, en un `.srt` o de las dos formas.
 
@@ -30,6 +30,10 @@
 ```
 
 La tecla **S** abre y cierra el panel. El vídeo sigue siempre a la vista.
+
+**Cambios al construirlo:** el panel va al lado del vídeo, no a toda la altura, para que quepa en pantallas
+pequeñas; y el japonés, el chino y el cantonés no aparecen en la lista, porque sin espacios entre palabras los
+subtítulos salían ilegibles.
 
 ## Global Constraints
 
@@ -90,7 +94,7 @@ public enum CaptionBuilder {
 
 `Word.text` va sin espacios alrededor y con su puntuación pegada. `build` empieza un subtítulo nuevo cuando: la palabra anterior acaba en `.`, `?`, `!` o `…`; hay una pausa de 0,7 s o más; se pasarían los 6 s; o el texto ya no cabría en dos líneas según `wrap`. `wrap` reparte por palabras y, si hacen falta dos líneas, las deja lo más parecidas posible.
 
-- [ ] **Step 1:** Escribir las pruebas; los casos con entrada y salida viven en `captions.json`.
+- [x] **Step 1:** Escribir las pruebas; los casos con entrada y salida viven en `captions.json`.
 
 ```swift
 @Test func breaksAtSentenceEnd()      // "Hola." "Hoy vemos" → 2
@@ -102,9 +106,9 @@ public enum CaptionBuilder {
 @Test func noWordsNoCaptions()
 ```
 
-- [ ] **Step 2:** Ejecutar `CaptionBuilderTests`. Falla: `CaptionBuilder` no existe.
-- [ ] **Step 3:** Implementar. **Step 4:** Pasan las 7.
-- [ ] **Step 5:** Commit: `Agrupar las palabras en subtítulos`.
+- [x] **Step 2:** Ejecutar `CaptionBuilderTests`. Falla: `CaptionBuilder` no existe.
+- [x] **Step 3:** Implementar. **Step 4:** Pasan las 7.
+- [x] **Step 5:** Commit: `Agrupar las palabras en subtítulos`.
 
 ### Task 2: Corregir y recolocar con los cortes
 
@@ -138,7 +142,7 @@ Reglas de `shown`:
 
 `split` reparte las palabras por su punto medio. Si está corregido, parte el texto por el espacio más cercano a la misma proporción de tiempo, y ambas mitades quedan corregidas. No hace nada si alguna mitad quedaría vacía. `merge` une los textos con un espacio; el resultado está corregido si lo estaba alguno.
 
-- [ ] **Step 1:** Escribir las pruebas.
+- [x] **Step 1:** Escribir las pruebas.
 
 ```swift
 @Test func wordsInsideACutDisappear()          // "uno dos tres", corte sobre "dos" → "uno tres"
@@ -155,8 +159,8 @@ Reglas de `shown`:
 @Test func emptyTextRemoves()
 ```
 
-- [ ] **Step 2:** Ejecutar. Falla. **Step 3:** Implementar. **Step 4:** Pasan las 12.
-- [ ] **Step 5:** Commit: `Corregir subtítulos y recolocarlos con los cortes`.
+- [x] **Step 2:** Ejecutar. Falla. **Step 3:** Implementar. **Step 4:** Pasan las 12.
+- [x] **Step 5:** Commit: `Corregir subtítulos y recolocarlos con los cortes`.
 
 ### Task 3: Archivo `.srt` y guardado
 
@@ -164,7 +168,7 @@ Reglas de `shown`:
 
 **Interfaces — Produces:** `public enum SubRip { public static func text(_ captions: [ShownCaption], lineLength: Int = 42) -> String }`; `Project.captions: CaptionTrack?` (opcional, `nil` por defecto; `version` sigue en 1).
 
-- [ ] **Step 1:** Escribir las pruebas.
+- [x] **Step 1:** Escribir las pruebas.
 
 ```swift
 @Test func writesTheExactFormat()
@@ -175,8 +179,8 @@ Reglas de `shown`:
 @Test func captionsSurviveSaving()
 ```
 
-- [ ] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan.
-- [ ] **Step 5:** Commit: `Escribir .srt y guardar los subtítulos con el trabajo`.
+- [x] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan.
+- [x] **Step 5:** Commit: `Escribir .srt y guardar los subtítulos con el trabajo`.
 
 ### Task 4: Transcribir
 
@@ -198,7 +202,7 @@ public enum Transcriber {
 - Los tiempos salen de `audioTimeRange`. La puntuación suelta se une a la palabra anterior; lo que venga sin tiempo se une a la vecina.
 - Si se agotan las reservas de idiomas de la app, se libera la más antigua y se reintenta una vez.
 
-- [ ] **Step 1:** Escribir las pruebas con una voz de `say` en español. Miden tiempos y no el acierto del texto, porque los Mac de GitHub solo tienen el motor de dictado.
+- [x] **Step 1:** Escribir las pruebas con una voz de `say` en español. Miden tiempos y no el acierto del texto, porque los Mac de GitHub solo tienen el motor de dictado.
 
 ```swift
 @Test func spanishIsOffered()
@@ -211,8 +215,8 @@ public enum Transcriber {
 @Test func loosePunctuationJoinsTheWord()   // sobre la función que convierte AttributedString en [Word]
 ```
 
-- [ ] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan las 8.
-- [ ] **Step 5:** Commit: `Transcribir la voz en el propio Mac`.
+- [x] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan las 8.
+- [x] **Step 5:** Commit: `Transcribir la voz en el propio Mac`.
 
 ### Task 5: Dibujar y exportar
 
@@ -233,7 +237,7 @@ public struct CaptionOutput: Sendable { public var captions: [ShownCaption]; pub
 - Grabado: `videoComposition(with:applyingCIFiltersWithHandler:)`, con cada imagen preparada una sola vez. Solo se usa si se graban subtítulos; sin ellos la exportación queda exactamente como hoy.
 - El `.srt` se prepara en la carpeta temporal y se coloca después del vídeo, en UTF-8.
 
-- [ ] **Step 1:** Escribir las pruebas.
+- [x] **Step 1:** Escribir las pruebas.
 
 ```swift
 @Test(arguments: Size.allCases) func staysInsideTheFrame(_ size: Size)   // 1920×1080 y 1080×1920, texto de 84 caracteres
@@ -248,8 +252,8 @@ public struct CaptionOutput: Sendable { public var captions: [ShownCaption]; pub
 @Test func cancellingLeavesNoFiles()
 ```
 
-- [ ] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan estas y todas las de `ExporterTests`.
-- [ ] **Step 5:** Commit: `Grabar los subtítulos en el vídeo o en un .srt`.
+- [x] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan estas y todas las de `ExporterTests`.
+- [x] **Step 5:** Commit: `Grabar los subtítulos en el vídeo o en un .srt`.
 
 ### Task 6: Estado, atajos y deshacer
 
@@ -274,7 +278,7 @@ Comandos nuevos: `toggleCaptions` S, `splitCaption` ⌘D, `mergeCaption` ⌘J, `
 - Idioma por defecto: el del Mac si está admitido; si no, español. El trabajo recuerda el suyo.
 - En la vista «Original» los subtítulos usan los tiempos sin cortes. Los guarda el mismo autoguardado.
 
-- [ ] **Step 1:** Escribir las pruebas con una transcripción simulada (`transcribe`).
+- [x] **Step 1:** Escribir las pruebas con una transcripción simulada (`transcribe`).
 
 ```swift
 @Test func generatedCaptionsFollowTheCuts()
@@ -290,8 +294,8 @@ Comandos nuevos: `toggleCaptions` S, `splitCaption` ⌘D, `mergeCaption` ⌘J, `
 @Test func previewShowsTheCaptionUnderThePlayhead()  // con cortes, original y unión
 ```
 
-- [ ] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan estas, `EditorModelTests` y `AppCommandTests`, que ya exige atajos únicos y ambos idiomas.
-- [ ] **Step 5:** Commit: `Conectar los subtítulos con la edición y deshacer`.
+- [x] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan estas, `EditorModelTests` y `AppCommandTests`, que ya exige atajos únicos y ambos idiomas.
+- [x] **Step 5:** Commit: `Conectar los subtítulos con la edición y deshacer`.
 
 ### Task 7: Interfaz
 
@@ -299,7 +303,7 @@ Comandos nuevos: `toggleCaptions` S, `splitCaption` ⌘D, `mergeCaption` ⌘J, `
 
 **Interfaces — Consumes:** `EditorModel`, `CaptionRenderer.draw`, `Exporter.captionFile`.
 
-- [ ] **Step 1:** Escribir las pruebas.
+- [x] **Step 1:** Escribir las pruebas.
 
 ```swift
 @Test func overlayMatchesTheVideoArea()   // vídeo 9:16 en ventana ancha: el texto cae sobre la imagen, no en las bandas
@@ -307,29 +311,29 @@ Comandos nuevos: `toggleCaptions` S, `splitCaption` ⌘D, `mergeCaption` ⌘J, `
 @Test func exportingSavesTheTextBeingTyped()
 ```
 
-- [ ] **Step 2:** Falla.
-- [ ] **Step 3:** Implementar el panel del dibujo, de 320 puntos, a la derecha.
+- [x] **Step 2:** Falla.
+- [x] **Step 3:** Implementar el panel del dibujo, de 320 puntos, a la derecha.
   - **Vacío:** idioma, botón «Generar subtítulos» y «Se hace en tu Mac. La primera vez, macOS descarga la voz de este idioma.», esta última frase solo si hace falta.
   - **En marcha:** «Descargando la voz… 40 %» o «Escuchando… 40 %», y Cancelar.
   - **Lista:** texto editable, inicio y fin con pasos de 0,1 s, y el subtítulo que suena resaltado. Los que tapa un corte se ven atenuados, con «Dentro de un corte».
   - **Estilo:** tamaño, posición y fondo, siempre visibles al pie.
   - **Volver a generar** con correcciones: «Se sustituirán tus correcciones. Puedes deshacerlo con ⌘Z.»
   - **Avisos:** «No he oído ninguna voz en este vídeo.»; sin conexión, «No se ha podido descargar la voz. Comprueba la conexión e inténtalo de nuevo.»
-- [ ] **Step 4:** Vista previa: la imagen de `CaptionRenderer` se coloca sobre `AVPlayerLayer.videoRect`, a la resolución de la pantalla.
-- [ ] **Step 5:** Hoja de exportar: «Subtítulos: No incluir / En la imagen / Archivo .srt / Ambos», solo si los hay; recuerda lo último elegido en el trabajo abierto, y empieza en «En la imagen». Con ellos en la imagen avisa: «Tardará más que sin subtítulos.» Si ya existe el `.srt`, pregunta antes de sustituirlo.
-- [ ] **Step 6:** Pasan las pruebas. VoiceOver lee cada subtítulo con su tiempo.
-- [ ] **Step 7:** Commit: `Añadir el panel de subtítulos`.
+- [x] **Step 4:** Vista previa: la imagen de `CaptionRenderer` se coloca sobre `AVPlayerLayer.videoRect`, a la resolución de la pantalla.
+- [x] **Step 5:** Hoja de exportar: «Subtítulos: No incluir / En la imagen / Archivo .srt / Ambos», solo si los hay; recuerda lo último elegido en el trabajo abierto, y empieza en «En la imagen». Con ellos en la imagen avisa: «Tardará más que sin subtítulos.» Si ya existe el `.srt`, pregunta antes de sustituirlo.
+- [x] **Step 6:** Pasan las pruebas. VoiceOver lee cada subtítulo con su tiempo.
+- [x] **Step 7:** Commit: `Añadir el panel de subtítulos`.
 
 ### Task 8: Recorrido completo, desinstalar y probar en el Mac
 
 **Files:** Modify: `Uninstaller.swift`, `mac/scripts/screenshots.sh`, `mac.yml`, `docs/instalar.md`, `README.md`. Test: `UninstallerTests.swift`
 
-- [ ] **Step 1:** Prueba `releasesVoiceModels`: `run` llama una vez a una función `releaseModels` inyectada, solo si la desinstalación sigue adelante. Falla.
-- [ ] **Step 2:** Implementarla con `Transcriber.releaseModels()`. Los modelos los guarda macOS, compartidos con otras apps: la app renuncia a ellos y macOS los borra cuando decide. Explicarlo así en `docs/instalar.md`.
-- [ ] **Step 3:** Ampliar `screenshots.sh`, en ambos idiomas: vídeo con voz de `say`, abrir panel, generar, corregir uno, cortar un silencio, exportar «Ambos», comprobar el `.srt` y que la imagen lleva texto, y desinstalar sin restos. Revisar las capturas una a una, en claro y oscuro.
-- [ ] **Step 4:** Pasan todas las suites. La app sigue por debajo de 30 MB.
-- [ ] **Step 5:** Commit: `Comprobar los subtítulos de principio a fin`.
-- [ ] **Step 6:** Prueba en el Mac de Jose Manuel, con un vídeo suyo: generar en español, valorar los aciertos, corregir, cambiar un corte y exportar de las dos formas. Es la única forma de medir la calidad, porque el motor bueno de Apple no funciona en los Mac de GitHub.
+- [x] **Step 1:** Prueba `releasesVoiceModels`: `run` llama una vez a una función `releaseModels` inyectada, solo si la desinstalación sigue adelante. Falla.
+- [x] **Step 2:** Implementarla con `Transcriber.releaseModels()`. Los modelos los guarda macOS, compartidos con otras apps: la app renuncia a ellos y macOS los borra cuando decide. Explicarlo así en `docs/instalar.md`.
+- [x] **Step 3:** Ampliar `screenshots.sh`, en ambos idiomas: vídeo con voz de `say`, abrir panel, generar, corregir uno, cortar un silencio, exportar «Ambos», comprobar el `.srt` y que la imagen lleva texto, y desinstalar sin restos. Revisar las capturas una a una, en claro y oscuro.
+- [x] **Step 4:** Pasan todas las suites. La app sigue por debajo de 30 MB.
+- [x] **Step 5:** Commit: `Comprobar los subtítulos de principio a fin`.
+- [x] **Step 6:** Prueba en el Mac de Jose Manuel, con un vídeo suyo: generar en español, valorar los aciertos, corregir, cambiar un corte y exportar de las dos formas. Es la única forma de medir la calidad, porque el motor bueno de Apple no funciona en los Mac de GitHub.
 
 ## Al terminar
 
