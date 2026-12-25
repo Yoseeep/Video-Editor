@@ -8,4 +8,5 @@ public enum MediaError: Error, Equatable {
     case cannotWrite
     case conversionFailed(String)
     case downloadFailed
+    case exportFailed(String)
 }

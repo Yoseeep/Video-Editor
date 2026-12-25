@@ -21,8 +21,17 @@ struct Uninstaller {
     func scheduleFinalCleanup(afterExitOf pid: Int32) throws {
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
-        process.arguments = ["-c", #"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; sleep 2; shift; rm -rf -- "$@""#, "tijera", String(pid)]
-            + paths.map(\.path)
+        // macOS guarda las preferencias en memoria y puede volver a escribirlas: hay que pedirle que las olvide antes de borrar.
+        let forget = home.standardizedFileURL == URL.homeDirectory.standardizedFileURL ? bundleID : ""
+        process.arguments = ["-c", #"""
+            pid=$1; domain=$2; shift 2
+            while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+            for wait in 1 3 6; do
+              sleep "$wait"
+              [ -n "$domain" ] && /usr/bin/defaults delete "$domain" >/dev/null 2>&1
+              rm -rf -- "$@"
+            done
+            """#, "tijera", String(pid), forget] + paths.map(\.path)
         try process.run()
     }
 

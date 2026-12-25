@@ -14,25 +14,22 @@ public enum Exporter {
         defer { try? files.removeItem(at: folder) }
 
         let preset = try await usesHEVC(asset) ? AVAssetExportPresetHEVCHighestQuality : AVAssetExportPresetHighestQuality
-        guard let created = AVAssetExportSession(asset: edited.composition, presetName: preset) else {
-            throw MediaError.unreadable("")
-        }
-        created.audioMix = edited.audioMix
-        // Solo se consulta su progreso mientras exporta, algo que la clase permite.
-        nonisolated(unsafe) let session = created
-        let monitor = Task {
-            for await state in session.states(updateInterval: 0.2) {
-                if case .exporting(let value) = state { progress(value.fractionCompleted) }
-            }
-        }
-        defer { monitor.cancel() }
-
-        let temporary = folder.appending(path: "video.mp4")
+        // Nadie más los modifica mientras se exporta.
+        nonisolated(unsafe) let media = edited
+        let temporary: URL
         do {
-            try await session.export(to: temporary, as: .mp4)
+            temporary = try await StallGuard.run(limit: .seconds(30), attempts: 2) { alive in
+                let file = folder.appending(path: "\(UUID().uuidString).mp4")
+                try await write(media, preset: preset, to: file) { value in
+                    alive(value)
+                    progress(value)
+                }
+                return file
+            }
         } catch {
             try Task.checkCancellation()
-            throw isOutOfSpace(error) ? MediaError.cannotWrite : MediaError.unreadable(error.localizedDescription)
+            if error is MediaError { throw error }
+            throw isOutOfSpace(error) ? MediaError.cannotWrite : MediaError.exportFailed(error is StallGuard.Stalled ? "" : error.localizedDescription)
         }
         try Task.checkCancellation()
         do {
@@ -41,6 +38,20 @@ public enum Exporter {
             throw MediaError.cannotWrite
         }
         progress(1)
+    }
+
+    private static func write(_ media: EditedMedia, preset: String, to file: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+        guard let created = AVAssetExportSession(asset: media.composition, presetName: preset) else { throw MediaError.exportFailed("") }
+        created.audioMix = media.audioMix
+        // Solo se consulta su progreso mientras exporta, algo que la clase permite.
+        nonisolated(unsafe) let session = created
+        let monitor = Task {
+            for await state in session.states(updateInterval: 0.2) {
+                if case .exporting(let value) = state { progress(value.fractionCompleted) }
+            }
+        }
+        defer { monitor.cancel() }
+        try await session.export(to: file, as: .mp4)
     }
 
     private static func isSameFile(_ a: URL, _ b: URL) -> Bool {

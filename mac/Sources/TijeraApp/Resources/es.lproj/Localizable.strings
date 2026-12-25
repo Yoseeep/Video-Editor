@@ -84,3 +84,4 @@
 "uninstall.message" = "Se borrarán tus trabajos guardados y la app irá a la Papelera. Tus vídeos no se tocan.";
 "uninstall.confirm" = "Desinstalar";
 "uninstall.failed" = "No se ha podido quitar todo. Cierra Tijera y arrástrala a la Papelera. Detalle: %@";
+"error.export" = "macOS no ha podido terminar el vídeo. Inténtalo de nuevo. %@";

@@ -84,3 +84,4 @@
 "uninstall.message" = "Your saved work will be deleted and the app will go to the Trash. Your videos aren’t touched.";
 "uninstall.confirm" = "Uninstall";
 "uninstall.failed" = "Not everything could be removed. Quit Tijera and drag it to the Trash. Details: %@";
+"error.export" = "macOS couldn’t finish the video. Try again. %@";

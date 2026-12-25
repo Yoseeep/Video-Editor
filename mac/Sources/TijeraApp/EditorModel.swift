@@ -406,6 +406,7 @@ func describe(_ error: any Error) -> String {
     case .downloadFailed: L("error.download")
     case .unreadable(let detail): L("error.unreadable", detail)
     case .conversionFailed(let detail): L("error.conversion", detail)
+    case .exportFailed(let detail): L("error.export", detail)
     case nil: error.localizedDescription
     }
 }

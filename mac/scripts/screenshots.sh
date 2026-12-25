@@ -40,7 +40,7 @@ open /Applications/Tijera.app; sleep 4
 find ~/Library -iname '*yoseeep.tijera*' 2>/dev/null
 key 'tell process "Tijera" to click menu item "Desinstalar Tijera…" of menu 1 of menu bar item 2 of menu bar 1' & sleep 3
 shot desinstalar 1
-key 'tell process "Tijera" to click button "Desinstalar" of window 1' ; sleep 9
+key 'tell process "Tijera" to click button "Desinstalar" of window 1' ; sleep 16
 pgrep -x Tijera && { echo "La app sigue abierta"; failed=1; }
 [ -e /Applications/Tijera.app ] && { echo "La app sigue en Aplicaciones"; failed=1; }
 left=$(find ~/Library -iname '*yoseeep.tijera*' 2>/dev/null)
