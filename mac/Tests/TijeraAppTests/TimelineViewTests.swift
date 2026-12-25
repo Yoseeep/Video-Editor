@@ -34,6 +34,48 @@ import Foundation
     }
 }
 
+/// Ampliar y desplazar en una ventana de verdad, dibujando y recalculando los cursores en cada paso.
+@MainActor @Suite struct TimelineZoomTests {
+    private func window(selecting index: Int?, marked: TimeRange? = nil) -> (NSWindow, TimelineNSView) {
+        let view = TimelineNSView(frame: NSRect(x: 0, y: 0, width: 1_000, height: 110))
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        var review = ReviewState(duration: 100)
+        review.replaceDetected([TimeRange(start: 10, end: 20), TimeRange(start: 40, end: 50), TimeRange(start: 90, end: 95)])
+        review.decide(review.segments[1].id, .cut)
+        view.update(segments: review.segments, selection: index.map { review.segments[$0].id }, marked: marked,
+                    envelope: LevelEnvelope(windowDuration: 0.01, levels: Array(repeating: -20, count: 10_000)),
+                    duration: 100, position: 60, skipsCuts: true)
+        return (window, view)
+    }
+
+    private func show(_ view: TimelineNSView) throws {
+        view.discardCursorRects()
+        view.resetCursorRects()
+        let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: image)
+    }
+
+    @Test(arguments: [0, 1, 2, nil]) func zoomingAwayFromTheSelection(_ index: Int?) throws {
+        let (window, view) = window(selecting: index)
+        defer { window.close() }
+        for zoom in [1.0, 2, 4, 8, 16, 100] {
+            for offset in stride(from: 0.0, through: 100, by: 12.5) {
+                view.adopt(TimelineGeometry(duration: 100, width: 1_000, zoom: zoom, offset: offset))
+                try show(view)
+            }
+        }
+    }
+
+    @Test func zoomingAwayFromAMarkedRange() throws {
+        let (window, view) = window(selecting: nil, marked: TimeRange(start: 5, end: 6))
+        defer { window.close() }
+        view.adopt(TimelineGeometry(duration: 100, width: 1_000, zoom: 8, offset: 50))
+        try show(view)
+    }
+}
+
 /// El ratón sobre la línea de tiempo, con un vídeo de 10 s y silencios en 2–3 y 6–8. Cada segundo mide 100 puntos.
 @MainActor @Suite(.timeLimit(.minutes(2))) final class TimelineMouseTests {
     private let view = TimelineNSView(frame: NSRect(x: 0, y: 0, width: 1_000, height: 100))
