@@ -31,7 +31,7 @@ struct CaptionsPanel: View {
         }
         .frame(width: Self.width)
         .task { await model.loadCaptionLanguages() }
-        .task(id: model.captionLanguage) { needsDownload = await Transcriber.needsDownload(Locale(identifier: model.captionLanguage)) }
+        .task(id: [model.captionLanguage, String(model.canEditCaptions)]) { needsDownload = await Transcriber.needsDownload(Locale(identifier: model.captionLanguage)) }
         .onChange(of: focused) { _, id in
             if let id { model.selectCaption(id) } else { model.commitDraft() }
         }
@@ -136,7 +136,7 @@ struct CaptionsPanel: View {
                 if isCut { Label(L("captions.cut"), systemImage: "scissors").font(.caption).foregroundStyle(.secondary) }
             }
             .accessibilityHidden(true)
-            TextField("", text: Binding { model.captionDraft?.id == caption.id ? model.captionDraft!.text : caption.text } set: { model.type($0, in: caption.id) }, axis: .vertical)
+            TextField("", text: text(of: caption.id), axis: .vertical)
                 .textFieldStyle(.plain)
                 .focused($focused, equals: caption.id)
                 .onSubmit { focused = nil }
@@ -159,6 +159,16 @@ struct CaptionsPanel: View {
         }
         .contentShape(.rect)
         .onTapGesture { focused = nil; model.selectCaption(caption.id) }
+    }
+
+    /// Lee siempre del modelo: al salir del campo, SwiftUI devuelve lo último que le dio, y un texto viejo borraría la corrección.
+    private func text(of id: UUID) -> Binding<String> {
+        Binding {
+            if let draft = model.captionDraft, draft.id == id { return draft.text }
+            return model.captions?.captions.first { $0.id == id }?.text ?? ""
+        } set: { text in
+            if focused == id { model.type(text, in: id) }
+        }
     }
 
     private func stepper(_ title: String, _ value: Double, set: @escaping (Double) -> Void) -> some View {
@@ -185,16 +195,16 @@ struct CaptionsPanel: View {
                 }
             }
             .pickerStyle(.menu)
+            .labelsHidden()
             .fixedSize()
             Picker(L("captions.position"), selection: binding(\.position, style)) {
                 ForEach(CaptionStyle.Position.allCases, id: \.self) { Text(L("captions.position.\($0.rawValue)")).tag($0) }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .fixedSize()
-            Toggle(L("captions.background"), isOn: binding(\.hasBackground, style)).fixedSize()
+            Toggle(L("captions.background"), isOn: binding(\.hasBackground, style)).toggleStyle(.checkbox).fixedSize()
         }
-        .labelsHidden()
-        .toggleStyle(LabelledCheckbox())
     }
 
     private func binding<Value>(_ path: WritableKeyPath<CaptionStyle, Value>, _ style: CaptionStyle) -> Binding<Value> {
@@ -206,12 +216,5 @@ private struct Prominent: ViewModifier {
     let isOn: Bool
     func body(content: Content) -> some View {
         if isOn { content.buttonStyle(.borderedProminent) } else { content.buttonStyle(.bordered) }
-    }
-}
-
-/// Una casilla que conserva su nombre aunque los demás controles de la fila lo oculten.
-private struct LabelledCheckbox: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.checkbox).labelsVisibility(.visible)
     }
 }
