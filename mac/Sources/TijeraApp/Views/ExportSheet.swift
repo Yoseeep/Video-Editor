@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ExportSheet: View {
-    let model: EditorModel
+    @Bindable var model: EditorModel
     @Environment(\.dismiss) private var dismiss
     @State private var state = Status.asking
     @State private var task: Task<Void, Never>?
@@ -19,6 +19,12 @@ struct ExportSheet: View {
                     Label(model.review.pendingCount == 1 ? L("export.pending.one") : L("export.pending.many", model.review.pendingCount),
                           systemImage: "questionmark.circle")
                         .foregroundStyle(.orange)
+                }
+                if !model.finalCaptions.isEmpty {
+                    Picker(L("export.captions"), selection: $model.captionExport) {
+                        ForEach(CaptionExport.allCases, id: \.self) { Text(L("export.captions.\($0.rawValue)")).tag($0) }
+                    }
+                    if model.captionExport.burnsIn { Text(L("export.captions.slower")).font(.callout).foregroundStyle(.secondary) }
                 }
                 buttons { Button(L("export.save"), action: chooseDestination).keyboardShortcut(.defaultAction) }
             case .exporting(let progress):
@@ -51,16 +57,29 @@ struct ExportSheet: View {
         }
     }
 
+    private func confirmReplacing(_ file: URL) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L("export.captions.replace.title", file.lastPathComponent)
+        alert.informativeText = L("export.captions.replace.message")
+        alert.addButton(withTitle: L("export.captions.replace.confirm")).hasDestructiveAction = true
+        alert.addButton(withTitle: L("button.cancel"))
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     private func chooseDestination() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.mpeg4Movie]
         panel.nameFieldStringValue = model.suggestedFileName
         panel.directoryURL = model.sourceURL?.deletingLastPathComponent()
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        // El panel solo pregunta por el vídeo.
+        let captionFile = model.captionFileInTheWay(of: url)
+        if let captionFile, !confirmReplacing(captionFile) { return }
         state = .exporting(0)
         task = Task {
             do {
-                try await model.export(to: url) { value in
+                try await model.export(to: url, replacesCaptionFile: captionFile != nil) { value in
                     Task { @MainActor in if case .exporting = state { state = .exporting(value) } }
                 }
                 state = .done(url)

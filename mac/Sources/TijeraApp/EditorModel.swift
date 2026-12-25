@@ -29,7 +29,9 @@ final class EditorModel {
     private(set) var sourceURL: URL?
     private(set) var isPlaying = false
     /// Posición de la reproducción en el tiempo del vídeo original.
-    private(set) var position = 0.0
+    private(set) var position = 0.0 {
+        didSet { updateShownCaption() }
+    }
     private(set) var relocationFailed = false
     private(set) var isPreviewingJoin = false
     var selection: UUID?
@@ -57,6 +59,8 @@ final class EditorModel {
     var captionDraft: (id: UUID, text: String)?
     /// Los subtítulos con los tiempos de lo que suena ahora en la vista previa.
     private(set) var previewCaptions: [ShownCaption] = []
+    /// El que toca en la posición actual. Solo cambia al pasar de uno a otro, para no rehacer la lista en cada fotograma.
+    private(set) var shownCaption: ShownCaption?
     /// Tamaño de la imagen tal como se ve, ya girada.
     private(set) var videoSize = CGSize.zero
 
@@ -69,10 +73,6 @@ final class EditorModel {
     }
     var review: ReviewState { history.current.review }
     var captions: CaptionTrack? { history.current.captions }
-    var shownCaption: ShownCaption? {
-        // Un redondeo no debe dejar fuera el principio exacto.
-        previewCaptions.caption(at: previewMap.toOutput(position) + 0.001)
-    }
     /// Los cortes aprobados, sean cuales sean los que se están viendo.
     var finalMap: CutMap { CutMap(duration: review.duration, cuts: review.cuts) }
     var outputDuration: Double { finalMap.outputDuration }
@@ -516,6 +516,13 @@ final class EditorModel {
 
     private func refreshCaptions() {
         previewCaptions = captions?.shown(in: previewMap) ?? []
+        updateShownCaption()
+    }
+
+    private func updateShownCaption() {
+        // Un redondeo no debe dejar fuera el principio exacto.
+        let caption = previewCaptions.caption(at: previewMap.toOutput(position) + 0.001)
+        if caption != shownCaption { shownCaption = caption }
     }
 
     /// Espera a que la vista previa refleje los últimos cambios.

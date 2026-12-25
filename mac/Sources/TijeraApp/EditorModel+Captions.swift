@@ -112,6 +112,15 @@ extension EditorModel {
         seek(to: caption.range.start)
     }
 
+    func setCaptionRange(_ id: UUID, start: Double? = nil, end: Double? = nil) {
+        commitDraft()
+        guard let range = captions?.captions.first(where: { $0.id == id })?.range else { return }
+        let new = TimeRange(start: start ?? range.start, end: min(end ?? range.end, review.duration))
+        // Más corto que esto no se podría leer ni volver a agarrar.
+        guard new.duration >= 0.1 else { return }
+        editCaptions { $0.setRange(id, new) }
+    }
+
     func splitCaption() {
         guard let selectedCaption else { return }
         editCaptions { $0.split(selectedCaption, at: position) }

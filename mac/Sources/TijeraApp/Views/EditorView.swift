@@ -1,4 +1,5 @@
 import SwiftUI
+import TijeraCore
 import TijeraMedia
 import UniformTypeIdentifiers
 
@@ -18,7 +19,7 @@ struct EditorView: View {
 
     var body: some View {
         content
-            .frame(minWidth: 860, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
+            .frame(minWidth: model.phase == .ready && model.showsCaptions ? 860 + CaptionsPanel.width : 860, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
             .background(WindowReader { found in
                 window = found
                 model.bringToFront = { [weak found] in found?.makeKeyAndOrderFront(nil) }
@@ -79,8 +80,18 @@ struct EditorView: View {
     }
 
     private var editor: some View {
+        HStack(spacing: 0) {
+            workspace
+            if model.showsCaptions {
+                Divider()
+                CaptionsPanel(model: model)
+            }
+        }
+    }
+
+    private var workspace: some View {
         VStack(spacing: 12) {
-            PlayerView(player: model.player)
+            PlayerView(player: model.player, caption: model.shownCaption?.text, style: model.captions?.style ?? CaptionStyle())
                 .clipShape(.rect(cornerRadius: 8))
                 .overlay(alignment: .topLeading) {
                     if model.isPreviewingJoin {
@@ -133,6 +144,7 @@ struct EditorView: View {
                 hint(.markStart)
                 hint(.markEnd)
                 Spacer()
+                CommandButton(command: .toggleCaptions, model: model)
                 hint(.showShortcuts)
             }
             .font(.callout)
