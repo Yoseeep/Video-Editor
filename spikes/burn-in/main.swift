@@ -3,11 +3,11 @@ import AVFoundation
 import CoreImage
 import CoreText
 
+nonisolated(unsafe) var brightest: UInt8 = 0
+
 @main struct Spike {
     static func main() async {
-        for (name, size, turned, hdr) in [("horizontal", CGSize(width: 1920, height: 1080), false, false),
-                                         ("vertical girado", CGSize(width: 1920, height: 1080), true, false),
-                                         ("HDR HLG", CGSize(width: 1920, height: 1080), false, true)] {
+        for (name, size, turned, hdr) in [("HDR HLG", CGSize(width: 1920, height: 1080), false, true)] {
             do { try await check(name, size, turned, hdr) } catch { print("FALLO \(name): \(error)") }
         }
     }
@@ -47,7 +47,7 @@ import CoreText
             generator.requestedTimeToleranceAfter = .zero
             for second in [2.9, 3.05, 4.9, 5.05] {
                 let image = try await generator.image(at: CMTime(seconds: second, preferredTimescale: 600)).image
-                print("  \(second) s, \(image.width)x\(image.height), claros abajo \(bright(image, bottom: true)), arriba \(bright(image, bottom: false))")
+                print("  \(second) s, \(image.width)x\(image.height), claros abajo \(bright(image, bottom: true)), arriba \(bright(image, bottom: false)), máximo \(brightest)")
             }
         }
     }
@@ -68,6 +68,7 @@ import CoreText
         var data = [UInt8](repeating: 0, count: w * h)
         let context = CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
         context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        brightest = data.max()!
         // La memoria empieza por la fila de arriba.
         return (bottom ? data[(w * h / 2)...] : data[..<(w * h / 2)]).count { $0 > 150 }
     }
