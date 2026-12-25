@@ -299,10 +299,14 @@ final class TimelineNSView: NSView {
     override func resetCursorRects() {
         guard let range = adjustable?.range else { return }
         let start = geometry.x(for: range.start), end = geometry.x(for: range.end)
-        addCursorRect(NSRect(x: start, y: 0, width: end - start, height: bounds.height).intersection(bounds), cursor: .openHand)
-        for time in [range.start, range.end] {
-            addCursorRect(NSRect(x: geometry.x(for: time) - 6, y: 0, width: 12, height: bounds.height), cursor: .resizeLeftRight)
-        }
+        addCursor(.openHand, from: start, to: end)
+        for x in [start, end] { addCursor(.resizeLeftRight, from: x - 6, to: x + 6) }
+    }
+
+    /// Al ampliar, el tramo puede quedar fuera de la vista. macOS cierra la app si recibe una zona que no existe.
+    private func addCursor(_ cursor: NSCursor, from start: Double, to end: Double) {
+        let area = NSRect(x: start, y: 0, width: end - start, height: bounds.height).intersection(bounds)
+        if !area.isEmpty { addCursorRect(area, cursor: cursor) }
     }
 
     // MARK: VoiceOver

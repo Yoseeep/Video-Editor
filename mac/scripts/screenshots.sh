@@ -29,7 +29,7 @@ for language in es en; do
   key 'key code 53'; key 'keystroke "o"'; shot "$language-3c-deseleccionado" 1
   # Ampliar con el botón, con un silencio elegido que queda fuera de la vista.
   key 'key code 126'; key 'key code 126'; key 'key code 126'
-  for step in 1 2 3 4; do key "tell process \"Tijera\" to click (first button of group 1 of window 1 whose description is \"$([ $language = es ] && echo Ampliar || echo "Zoom in")\")"; done
+  for step in 1 2 3 4; do key "tell process \"Tijera\" to click (first button of group 1 of window 1 whose description is \"$([ $language = es ] && echo Acercar || echo "Zoom in")\")"; done
   shot "$language-3d-ampliado" 1
   pgrep -x Tijera >/dev/null || { echo "La app se ha cerrado al ampliar"; failed=1; }
   key 'keystroke "?"'; shot "$language-4-atajos" 1

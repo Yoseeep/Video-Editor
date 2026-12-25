@@ -68,6 +68,29 @@ import Foundation
         }
     }
 
+    /// Con gestos rápidos, SwiftUI devuelve posiciones antiguas que no deben deshacer lo que ya ha hecho el trackpad.
+    @Test func lateUpdatesDoNotUndoAGesture() throws {
+        let (window, view) = window(selecting: nil)
+        defer { window.close() }
+        let old = TimelineGeometry(duration: 100, width: 1_000, zoom: 4, offset: 20)
+        view.adopt(old)
+        var sent: [TimelineGeometry] = []
+        view.onGeometry = { sent.append($0) }
+        for _ in 0..<3 {
+            let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -40, wheel2: 0, wheel3: 0))
+            view.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+        }
+        try #require(sent.count == 3)
+        let current = view.geometry
+        for late in [old, sent[0], sent[1], sent[2], sent[2]] {
+            view.adopt(late)
+            #expect(view.geometry == current)
+        }
+        let button = current.zoomed(by: 2, around: 500)
+        view.adopt(button)
+        #expect(view.geometry == button)
+    }
+
     @Test func zoomingAwayFromAMarkedRange() throws {
         let (window, view) = window(selecting: nil, marked: TimeRange(start: 5, end: 6))
         defer { window.close() }
