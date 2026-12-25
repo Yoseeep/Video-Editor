@@ -110,6 +110,13 @@ extension EditorModel {
         editCaptions { $0.setText(draft.id, draft.text) }
     }
 
+    /// Coloca los subtítulos donde se han soltado sobre el vídeo.
+    func moveCaptions(to place: CaptionStyle.Place) {
+        guard canEditCaptions else { return }
+        commitDraft()
+        editCaptions { $0.style.move(to: place) }
+    }
+
     func selectCaption(_ id: UUID) {
         if captionDraft?.id != id { commitDraft() }
         guard let caption = captions?.captions.first(where: { $0.id == id }) else { return }

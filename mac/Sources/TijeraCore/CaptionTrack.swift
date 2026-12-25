@@ -2,16 +2,48 @@ import Foundation
 
 public struct CaptionStyle: Codable, Equatable, Sendable {
     public enum Size: String, Codable, CaseIterable, Sendable { case small, medium, large }
-    public enum Position: String, Codable, CaseIterable, Sendable { case top, bottom }
+    public enum Position: String, Codable, CaseIterable, Sendable { case top, middle, bottom, custom }
+
+    /// El centro del subtítulo, de 0 a 1 desde la esquina de abajo a la izquierda.
+    public struct Place: Codable, Equatable, Sendable {
+        public var x: Double
+        public var y: Double
+
+        public init(x: Double, y: Double) {
+            self.x = x
+            self.y = y
+        }
+    }
 
     public var size = Size.medium
     public var position = Position.bottom
     public var hasBackground = true
+    /// Dónde se dejó al colocarlo a mano. Se recuerda aunque luego se elija otra posición.
+    public private(set) var place: Place?
 
     public init(size: Size = .medium, position: Position = .bottom, hasBackground: Bool = true) {
         self.size = size
         self.position = position
         self.hasBackground = hasBackground
+    }
+
+    /// Al pasar a personalizado por primera vez, el subtítulo se queda más o menos donde estaba.
+    public mutating func choose(_ position: Position) {
+        if position == .custom, place == nil {
+            place = switch self.position {
+            case .top: Place(x: 0.5, y: 0.9)
+            case .middle: Place(x: 0.5, y: 0.5)
+            case .bottom, .custom: Place(x: 0.5, y: 0.1)
+            }
+        }
+        self.position = position
+    }
+
+    /// Lo coloca a mano. Cerca del centro, a lo ancho, se queda centrado.
+    public mutating func move(to place: Place) {
+        let x = min(max(place.x, 0), 1)
+        self.place = Place(x: abs(x - 0.5) < 0.02 ? 0.5 : x, y: min(max(place.y, 0), 1))
+        position = .custom
     }
 }
 

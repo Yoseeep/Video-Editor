@@ -16,6 +16,8 @@ final class AppServices {
 
     private init() {
         store.sweep()
+        // Las ayudas al pasar el puntero salen antes de lo normal. Solo en memoria: no guarda ninguna preferencia.
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 400])
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { AppServices.shared.store.sweep() }
         }

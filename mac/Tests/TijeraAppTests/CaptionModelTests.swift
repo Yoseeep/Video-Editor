@@ -247,6 +247,14 @@ private actor Counter {
         #expect(texts(second).count == 3)
     }
 
+    @Test func movingTheCaptionIsOneUndoStep() async throws {
+        let model = try await generated()
+        model.moveCaptions(to: CaptionStyle.Place(x: 0.2, y: 0.8))
+        #expect(model.captions?.style.position == .custom && model.captions?.style.place == CaptionStyle.Place(x: 0.2, y: 0.8))
+        model.perform(.undo)
+        #expect(model.captions?.style == CaptionStyle())
+    }
+
     @Test func previewShowsTheCaptionUnderThePlayhead() async throws {
         let model = try await generated()
         model.seek(to: 4)

@@ -58,4 +58,56 @@ import TijeraCore
         #expect(!model.isTyping && !(window.firstResponder is NSTextView))
         #expect(model.captions?.captions.map(\.text) == ["Buenas", "Adiós."], "\(String(describing: model.captionDraft))")
     }
+
+    /// Arrastra el subtítulo con el ratón, como quien lo usa.
+    @Test func draggingTheCaptionMovesIt() async throws {
+        let url = try await FixtureMaker.video(duration: 1, size: CGSize(width: 160, height: 90))
+        let view = PlayerNSView(player: AVPlayer(url: url))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 360), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.orderFront(nil)
+        defer { window.close() }
+        var moves: [CaptionStyle.Place] = []
+        view.onMove = { moves.append($0) }
+        view.show("Hola", style: CaptionStyle())
+        for _ in 0..<200 where view.videoRect.width < 600 || view.captionFrame == nil { try await Task.sleep(for: .milliseconds(20)) }
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        let area = view.videoRect, start = try #require(view.captionFrame)
+        let grabbed = CGPoint(x: start.midX + 5, y: start.midY)
+
+        // Un clic sin arrastrar, o arrastrar desde fuera del texto, no mueve nada.
+        view.mouseDown(with: try mouse(.leftMouseDown, grabbed))
+        view.mouseUp(with: try mouse(.leftMouseUp, grabbed))
+        view.mouseDown(with: try mouse(.leftMouseDown, CGPoint(x: 10, y: area.midY)))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, CGPoint(x: 60, y: area.midY)))
+        view.mouseUp(with: try mouse(.leftMouseUp, CGPoint(x: 60, y: area.midY)))
+        #expect(moves.isEmpty && view.captionFrame == start)
+
+        let target = CGPoint(x: area.minX + area.width * 0.3 + 5, y: area.minY + area.height * 0.7)
+        view.mouseDown(with: try mouse(.leftMouseDown, grabbed))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, target))
+        let moved = try #require(view.captionFrame)
+        #expect(abs(moved.midX - (target.x - 5)) <= 1 && abs(moved.midY - target.y) <= 1)
+        #expect(moves.isEmpty)
+        view.mouseUp(with: try mouse(.leftMouseUp, target))
+        #expect(moves.count == 1 && abs(moves[0].x - 0.3) < 0.01 && abs(moves[0].y - 0.7) < 0.01)
+    }
+
+    /// La explicación de cada vista sale al pasar el puntero, no encima del vídeo.
+    @Test func viewSwitchExplainsEachSide() {
+        var chosen: [Bool] = []
+        let control = ViewSwitch.Control()
+        control.onChange = { chosen.append($0) }
+        control.show(original: false, hasCuts: false)
+        #expect(control.selectedSegment == 1 && control.toolTip(forSegment: 0) == L("editor.original") && control.toolTip(forSegment: 1) == L("editor.noCuts"))
+        control.show(original: true, hasCuts: true)
+        #expect(control.selectedSegment == 0 && control.toolTip(forSegment: 1) == L("editor.withCuts"))
+        control.selectedSegment = 1
+        control.sendAction(control.action, to: control.target)
+        #expect(chosen == [false])
+    }
 }

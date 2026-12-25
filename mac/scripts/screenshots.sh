@@ -23,6 +23,22 @@ ready() {
   echo "No se ha abierto el vídeo a tiempo"; failed=1
 }
 
+# Mueve el ratón a un punto de la pantalla, en tanto por uno, y si hay un segundo punto arrastra hasta él.
+mouse() { # <x> <y> [<x> <y>]
+  osascript -l JavaScript - "$@" <<'SCRIPT' || { echo "No se ha podido mover el ratón"; failed=1; }
+ObjC.import("AppKit"); ObjC.import("CoreGraphics")
+function run(values) {
+  const size = $.NSScreen.mainScreen.frame.size, [x, y, toX, toY] = values.map(Number)
+  const post = (type, x, y) => { $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), type, $.CGPointMake(x * size.width, y * size.height), 0)); delay(0.05) }
+  post(5, x - 0.01, y); post(5, x, y)
+  if (toX === undefined) return
+  post(1, x, y)
+  for (let step = 1; step <= 10; step++) post(6, x + (toX - x) * step / 10, y + (toY - y) * step / 10)
+  post(2, toX, toY)
+}
+SCRIPT
+}
+
 # Busca un control de la ventana por su clase o por cualquiera de sus etiquetas, y lo pulsa, le da el foco o solo mira si está.
 control() { # <pulsar|enfocar|mirar> <clase o -> <etiqueta o ->
   osascript - "$@" <<'SCRIPT'
@@ -113,6 +129,9 @@ SWIFT
   key 'keystroke "borrador"'; sleep 1; key 'keystroke "z" using command down'; shot "$language-8b-deshacer-escritura" 1
   key 'keystroke "a" using command down'; key "keystroke \"$fixed\""; shot "$language-9-escribiendo" 1
   key 'key code 36'; sleep 1
+  # La ayuda del selector y el subtítulo arrastrado a otro sitio.
+  mouse 0.292 0.541; shot "$language-9b-ayuda"
+  mouse 0.326 0.466 0.24 0.2; shot "$language-9c-arrastrado" 1
   key 'keystroke "e" using command down'; sleep 2
   control pulsar AXPopUpButton - ; sleep 1; key 'key code 125'; key 'key code 125'; key 'key code 36'; shot "$language-10-exportar"
   key 'key code 36'; sleep 2

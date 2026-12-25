@@ -49,9 +49,22 @@ public enum CaptionRenderer {
             CTLineDraw(lines[index], context)
         }
         guard let image = context.makeImage() else { return nil }
-        let margin = (canvas.height * 0.06).rounded()
-        let y = style.position == .bottom ? margin : canvas.height - margin - height
-        return CaptionImage(image: image, frame: CGRect(x: ((canvas.width - width) / 2).rounded(.down), y: y.rounded(), width: width, height: height))
+        let corner = corner(for: style, size: CGSize(width: width, height: height), canvas: canvas)
+        return CaptionImage(image: image, frame: CGRect(x: corner.x.rounded(.down), y: corner.y.rounded(.down), width: width, height: height))
+    }
+
+    private static func corner(for style: CaptionStyle, size: CGSize, canvas: CGSize) -> CGPoint {
+        let margin = (canvas.height * 0.06).rounded(), room = CGSize(width: canvas.width - size.width, height: canvas.height - size.height)
+        switch style.position {
+        case .top: return CGPoint(x: room.width / 2, y: room.height - margin)
+        case .middle: return CGPoint(x: room.width / 2, y: room.height / 2)
+        case .custom where style.place != nil:
+            // Un texto más largo no se sale aunque el sitio elegido esté junto al borde.
+            let place = style.place!
+            return CGPoint(x: min(max(canvas.width * place.x - size.width / 2, 0), room.width),
+                           y: min(max(canvas.height * place.y - size.height / 2, 0), room.height))
+        case .bottom, .custom: return CGPoint(x: room.width / 2, y: margin)
+        }
     }
 
     private static let padding = 0.35

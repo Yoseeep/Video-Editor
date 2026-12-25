@@ -128,6 +128,9 @@
 "captions.position" = "Posición";
 "captions.position.top" = "Arriba";
 "captions.position.bottom" = "Abajo";
+"captions.position.middle" = "Centro";
+"captions.position.custom" = "Personalizado";
+"captions.dragHint" = "Arrastra el subtítulo sobre el vídeo para colocarlo.";
 "export.captions" = "Subtítulos";
 "export.captions.none" = "No incluir";
 "export.captions.burnedIn" = "En la imagen";

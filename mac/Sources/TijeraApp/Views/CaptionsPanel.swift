@@ -25,6 +25,9 @@ struct CaptionsPanel: View {
                 list(track).disabled(!model.canEditCaptions)
                 actions
                 styleControls(track.style)
+                if track.style.position == .custom {
+                    Text(L("captions.dragHint")).font(.caption).foregroundStyle(.secondary)
+                }
             } else {
                 Spacer(minLength: 0)
             }
@@ -197,10 +200,10 @@ struct CaptionsPanel: View {
             .pickerStyle(.menu)
             .labelsHidden()
             .fixedSize()
-            Picker(L("captions.position"), selection: binding(\.position, style)) {
+            Picker(L("captions.position"), selection: Binding { style.position } set: { position in model.editCaptions { $0.style.choose(position) } }) {
                 ForEach(CaptionStyle.Position.allCases, id: \.self) { Text(L("captions.position.\($0.rawValue)")).tag($0) }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             .labelsHidden()
             .fixedSize()
             Toggle(L("captions.background"), isOn: binding(\.hasBackground, style)).toggleStyle(.checkbox).fixedSize()

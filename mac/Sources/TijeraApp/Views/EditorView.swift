@@ -92,16 +92,11 @@ struct EditorView: View {
     }
 
     private var video: some View {
-        PlayerView(player: model.player, caption: model.shownCaption?.text, style: model.captions?.style ?? CaptionStyle())
+        PlayerView(player: model.player, caption: model.shownCaption?.text, style: model.captions?.style ?? CaptionStyle(),
+                   onMove: model.canEditCaptions ? { model.moveCaptions(to: $0) } : nil)
             .clipShape(.rect(cornerRadius: 8))
             .overlay(alignment: .topLeading) {
-                if model.isPreviewingJoin {
-                    badge(L("editor.previewing"), "ear", .purple)
-                } else if model.showsOriginal {
-                    badge(L("editor.original"), "film", .gray)
-                } else {
-                    badge(L(model.review.cuts.isEmpty ? "editor.noCuts" : "editor.withCuts"), "scissors", .blue)
-                }
+                if model.isPreviewingJoin { badge(L("editor.previewing"), "ear", .purple) }
             }
     }
 
@@ -111,14 +106,7 @@ struct EditorView: View {
                 .accessibilityLabel(AppCommand.playPause.title)
                 .help("\(AppCommand.playPause.title) (\(AppCommand.playPause.keyLabel))")
             Text("\(formatTime(model.shownTime.position)) / \(formatTime(model.shownTime.total))").monospacedDigit().lineLimit(1).fixedSize()
-            Picker(L("editor.view"), selection: $model.showsOriginal) {
-                Text(L("editor.view.original")).tag(true)
-                Text(L("editor.view.cuts")).tag(false)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help("\(AppCommand.toggleOriginal.title) (\(AppCommand.toggleOriginal.keyLabel))")
+            ViewSwitch(showsOriginal: $model.showsOriginal, hasCuts: !model.review.cuts.isEmpty)
             KeyCap(AppCommand.toggleOriginal.keyLabel)
             CommandButton(command: .undo, model: model)
             CommandButton(command: .redo, model: model)
