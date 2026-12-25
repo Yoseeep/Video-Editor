@@ -1,0 +1,63 @@
+name: Conversor
+# Compila el conversor que la app descarga cuando un vídeo no se puede abrir directamente.
+# Para publicar otra versión, cambiar CONVERTER y actualizar la URL y el SHA-256 en Converter.swift.
+on:
+  push:
+    paths: ['.github/workflows/converter.yml']
+permissions:
+  contents: write
+env:
+  CONVERTER: converter-1
+  FFMPEG: n9.1
+  DAV1D: 1.5.5
+  MACOSX_DEPLOYMENT_TARGET: '26.0'
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Descargar el código fuente
+        run: |
+          curl -fsSL -o ffmpeg-$FFMPEG.tar.gz https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/refs/tags/$FFMPEG
+          curl -fsSL -o dav1d-$DAV1D.tar.gz https://codeload.github.com/videolan/dav1d/tar.gz/refs/tags/$DAV1D
+          mkdir ffmpeg dav1d
+          tar xzf ffmpeg-$FFMPEG.tar.gz -C ffmpeg --strip-components 1
+          tar xzf dav1d-$DAV1D.tar.gz -C dav1d --strip-components 1
+          brew install meson ninja pkgconf
+      - name: Compilar dav1d
+        run: |
+          cd dav1d
+          meson setup build --default-library=static --buildtype=release --prefix="$PWD/../deps" -Denable_tools=false -Denable_tests=false
+          ninja -C build install
+      - name: Compilar FFmpeg (LGPL)
+        run: |
+          cd ffmpeg
+          PKG_CONFIG_LIBDIR="$PWD/../deps/lib/pkgconfig" ./configure \
+            --arch=arm64 --cc=clang --disable-autodetect --disable-doc --disable-debug --disable-network \
+            --disable-ffplay --disable-ffprobe --disable-devices --enable-zlib --enable-videotoolbox --enable-libdav1d \
+            --disable-encoders --enable-encoder=aac,hevc_videotoolbox,h264_videotoolbox \
+            --disable-muxers --enable-muxer=mov,mp4,null \
+            --disable-filters --enable-filter=scale,format,aresample,aformat,null,anull,copy,transpose,hflip,vflip,rotate,setsar,fps \
+            --disable-protocols --enable-protocol=file,pipe
+          make -j"$(sysctl -n hw.ncpu)"
+          strip ffmpeg
+          codesign --force --sign - ffmpeg
+      - name: Comprobar
+        run: |
+          cd ffmpeg
+          ./ffmpeg -version | head -4
+          ./ffmpeg -L | head -20
+          ./ffmpeg -version | grep -E -- '--enable-(gpl|nonfree)' && exit 1
+          otool -L ffmpeg
+          mkdir ../out && cp ffmpeg ../out/ffmpeg-macos-arm64
+          cp COPYING.LGPLv2.1 ../out/LICENSE-FFmpeg.txt && cp ../dav1d/COPYING ../out/LICENSE-dav1d.txt
+          cp ../ffmpeg-$FFMPEG.tar.gz ../dav1d-$DAV1D.tar.gz ../out/
+          cd ../out && shasum -a 256 * | tee SHA256SUMS && ls -l
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view $CONVERTER --repo $GITHUB_REPOSITORY >/dev/null 2>&1 && { echo "$CONVERTER ya existe"; exit 0; }
+          gh release create $CONVERTER out/* --repo $GITHUB_REPOSITORY --target $GITHUB_SHA --prerelease \
+            --title "Conversor de vídeo 1" \
+            --notes "Componente que Tijera descarga solo cuando hace falta. Es FFmpeg $FFMPEG con dav1d $DAV1D, compilado con licencia LGPL 2.1 o posterior por el flujo converter.yml. Incluye el código fuente y las licencias. No es la app."
