@@ -11,7 +11,7 @@ Lo que Jose Manuel ha dicho va marcado como **[pedido]**. El resto son propuesta
 Una app que quita la parte repetitiva de editar: encuentra los silencios, los enseña para revisarlos y corta solo los aprobados. También pone subtítulos y limpia o corrige la voz.
 
 - Es para uso personal, pero debe servirle a cualquiera. **[pedido]**
-- App de escritorio para Mac y, además, versión web para quien no tenga Mac. **[pedido]**
+- App nativa de escritorio para Mac y, aparte, versión web para quien no tenga Mac. **[pedido]**
 - Ligera y eficiente. En Mac, fácil de instalar y de quitar sin dejar archivos desordenados. **[pedido]**
 - Cuantos más formatos de vídeo, mejor. **[pedido]**
 - Fácil de usar, con los atajos a la vista. **[pedido]**
@@ -25,7 +25,7 @@ Las grabaciones, en principio, no llevan música, pero pueden tener ruido o murm
 2. Generar subtítulos, corregirlos y exportarlos en el vídeo o en un `.srt`.
 3. Separar la voz del fondo y editar cada pista por su cuenta, viendo siempre el vídeo. **[pedido]**
 4. Regrabar una palabra o frase equivocada encima de la voz. **[pedido]**
-5. Hacer lo mismo en Mac y en la web.
+5. Ofrecer las mismas funciones en Mac y en la web.
 
 ## Qué queda fuera por ahora
 
@@ -42,19 +42,19 @@ Las grabaciones, en principio, no llevan música, pero pueden tener ruido o murm
 - Que modifique el vídeo original o lo suba a Internet.
 - Que deje archivos que el usuario no ha pedido junto a sus vídeos.
 - Que revisar los cortes cueste más que hacerlos a mano.
-- Que la web y la app de Mac den resultados distintos.
+- Que la web y la app de Mac se comporten de forma distinta ante el mismo vídeo.
 
 ## Formas de construirla que se han valorado
 
 | Opción | A favor | En contra |
 |---|---|---|
-| **1. Un editor para los dos** | Cada función se hace y se prueba una vez; la web llega a la vez | En Mac la interfaz no es de Swift y pesa algo más |
-| 2. App nativa en Swift y web aparte | La mejor integración con Mac y la más ligera | Todo se hace dos veces; más sitios donde puede haber errores |
-| 3. Envolver auto-editor | Motor probado | No sirve en la web y obliga a instalar o incluir más cosas |
+| **App nativa en Swift y web aparte** | La mejor integración con Mac y la más ligera | Cada función se hace y se prueba dos veces; la web llega más tarde |
+| Un editor web común, también dentro de la app de Mac | Cada función se hace una vez | En Mac la interfaz no es nativa y pesa algo más |
+| Envolver auto-editor | Motor probado | No sirve en la web y obliga a instalar o incluir más cosas |
 
-**Este documento desarrolla la 1, que es la recomendada. Falta que Jose Manuel elija.** Antes le parecía bien la app nativa hecha con herramientas de Apple, pero pedir también una web cambia el coste.
+**Jose Manuel eligió la primera el 25 de diciembre de 2026**, aunque Claude recomendaba la segunda.
 
-En Mac la app se instala como cualquier otra y usa el motor web que ya trae macOS, así que no lleva un navegador dentro como Electron. En [una comparativa](https://betterstack.com/community/guides/scaling-nodejs/tauri-vs-electron-vs-deno-vs-electrobun/), una app de este tipo ocupaba 57 MB y la equivalente en Electron, 323 MB.
+Para que las dos no se separen con el tiempo, comparten este documento, los textos de la interfaz y un mismo conjunto de vídeos de prueba con los resultados esperados. El código es independiente.
 
 ## Cómo se usa
 
@@ -140,10 +140,11 @@ Límite: la imagen no cambia. Si se ve la boca de quien habla, puede notarse. El
 - Todo se puede deshacer y rehacer.
 
 ### Separación de voz y fondo
-- Se hace en el dispositivo. El modelo se descarga la primera vez que se usa, con su tamaño avisado antes.
-- Candidato principal: [Inworld Voice Isolator](https://rits.shanghai.nyu.edu/ai/inworld-open-sources-a-48-khz-voice-isolator-in-two-checkpoints/), de licencia Apache 2.0. Quita ruido, música y charla de fondo, y entrega el fondo aparte. Según sus autores, no elimina bien una voz de fondo de volumen parecido a la principal.
-- Por su número de parámetros ocuparía entre 64 y 256 MB según la precisión. Es un cálculo, no una medida.
-- Alternativa más ligera si no funciona en el navegador: [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), que reduce ruido.
+- Se hace en el dispositivo. El fondo es lo que queda al restar la voz al sonido original.
+- **En Mac**, el primer candidato es el [aislador de voz que ya trae macOS](https://developer.apple.com/documentation/audiotoolbox/kaudiounitsubtype_ausoundisolation), porque no añade descargas ni peso.
+- **En la web**, y en Mac si el de Apple no da buen resultado, el candidato es [Inworld Voice Isolator](https://rits.shanghai.nyu.edu/ai/inworld-open-sources-a-48-khz-voice-isolator-in-two-checkpoints/), de licencia Apache 2.0. Según sus autores, no elimina bien una voz de fondo de volumen parecido a la principal. Por su número de parámetros ocuparía entre 64 y 256 MB; es un cálculo, no una medida.
+- Alternativa más ligera para la web: [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), que reduce ruido.
+- Los modelos se descargan la primera vez que se usan, con su tamaño avisado antes.
 - No se promete una pista por cada fuente de sonido. Separar a varias personas entre sí queda para más adelante.
 
 ### Subtítulos
@@ -152,33 +153,43 @@ Límite: la imagen no cambia. Si se ve la boca de quien habla, puede notarse. El
 - Máximo de dos líneas de unos 42 caracteres y 6 segundos.
 
 ### Formatos
-- **Directos:** MP4, MOV, M4V, MKV, WebM y TS, que [lee la biblioteca elegida](https://mediabunny.dev/guide/supported-formats-and-codecs). El códec de dentro depende además del navegador o del Mac.
-- **Con conversión previa:** AVI, WMV, FLV y los códecs que el equipo no pueda leer. Se usa un conversor que se descarga solo si hace falta, y tarda más.
+- **Directos en Mac:** MP4, MOV y M4V, con los códecs que admite macOS.
+- **Directos en la web:** MP4, MOV, M4V, MKV, WebM y TS, que [lee la biblioteca elegida](https://mediabunny.dev/guide/supported-formats-and-codecs). El códec de dentro depende del navegador.
+- **Con conversión previa:** el resto, como AVI, WMV y FLV, además de MKV, WebM y TS en Mac. Se usa un conversor basado en FFmpeg que se descarga solo si hace falta. Si basta con cambiar el contenedor, no se pierde calidad y es rápido; si hay que recodificar, tarda más y se avisa.
+- La copia convertida es temporal: se guarda con los datos de la app y se borra con el trabajo.
 - Si aun así no se puede abrir, la app dice qué le falta al archivo. No se puede garantizar que abra todos.
-- **Salida:** H.264 con AAC. El HDR puede pasar a SDR; la app lo avisa.
+- **Salida:** MP4 con AAC. En Mac, HEVC si el original es HEVC o HDR y H.264 en los demás casos; en la web, H.264. Si el HDR pasa a SDR, la app lo avisa.
 
 ### Datos guardados
-- El trabajo se guarda solo, en la carpeta de datos de la app o en el navegador. Son las decisiones, las tomas de voz, las pistas separadas y los subtítulos; nunca una copia del vídeo.
+- El trabajo se guarda solo, en la carpeta de datos de la app o en el navegador. Son las decisiones, las tomas de voz, las pistas separadas y los subtítulos; nunca una copia del vídeo, salvo la convertida de los formatos que lo necesitan.
 - Si no se puede reabrir el vídeo, la app pide elegirlo de nuevo.
 - La lista de recientes permite retomar o borrar cada trabajo y muestra cuánto ocupa.
-- Nada se envía a un servidor. Solo se descargan la web, los modelos y el conversor.
+- Nada se envía a un servidor. Solo se descargan los modelos, el conversor y, en su caso, la propia web.
 
 ## Cómo se construye
 
-Decisiones de Claude, porque Jose Manuel ha dicho «como mejor consideres»:
+Jose Manuel ha elegido que sean dos aplicaciones. El resto son decisiones de Claude, porque él ha dicho «como mejor consideres».
 
-- **Editor común en TypeScript.** La lógica va separada de la interfaz y con pruebas automáticas.
-- **[Mediabunny](https://github.com/Vanilagy/mediabunny) y WebCodecs** para leer y exportar con la aceleración del equipo.
-- **Tauri** para la app de Mac, con una pequeña parte en Swift para el transcriptor de Apple y el desinstalador. Sin sandbox, lo que descarta la App Store por ahora.
-- **Web para ordenador**, en Chrome, Edge, Firefox y Safari 26 o posterior, las versiones recientes [con WebCodecs](https://caniuse.com/webcodecs). Si al navegador le falta algo, se avisa antes de empezar.
-- **Alojamiento estático**, sin servidor propio. Dónde y con qué dirección se decide antes de publicarla.
-- **Interfaz en español e inglés**, en claro y oscuro.
-- **Compilación en GitHub**, para no tener que instalar Xcode. El resultado es un `.dmg`.
-- Sin cuenta de desarrollador de Apple de pago al principio: macOS pedirá autorizar la app a mano la primera vez. Se decidirá al compartirla; quien no quiera hacerlo tiene la web.
+**App de Mac**
+- Swift con SwiftUI, y AppKit donde la línea de tiempo lo necesite.
+- AVFoundation para leer, reproducir y exportar; SpeechAnalyzer para transcribir.
+- Sin sandbox, para que el desinstalador pueda quitarlo todo. Esto descarta la App Store por ahora.
+- Se compila en GitHub, para no tener que instalar Xcode. El resultado es un `.dmg`.
+- Sin cuenta de desarrollador de Apple de pago al principio: macOS pedirá autorizar la app a mano la primera vez. Se decidirá al compartirla.
+
+**Web**
+- TypeScript, con [Mediabunny](https://github.com/Vanilagy/mediabunny) y WebCodecs para leer y exportar con la aceleración del equipo.
+- Para ordenador, en Chrome, Edge, Firefox y Safari 26 o posterior, las versiones recientes [con WebCodecs](https://caniuse.com/webcodecs). Si al navegador le falta algo, se avisa antes de empezar.
+- Alojamiento estático, sin servidor propio. Dónde y con qué dirección se decide antes de publicarla.
+
+**En las dos**
+- La lógica va separada de la interfaz y con pruebas automáticas.
+- Interfaz en español e inglés, en claro y oscuro.
+- Todo vive en el mismo repositorio, en carpetas separadas.
 
 ## Cómo se sabrá que está bien
 
-Ningún programa puede garantizar cero errores. Para acercarse a «sin errores», cada etapa se entrega solo si pasa estas pruebas en Mac y en los cuatro navegadores:
+Ningún programa puede garantizar cero errores. Para acercarse a «sin errores», cada etapa se entrega solo si pasa estas pruebas en su plataforma; en la web, en los cuatro navegadores:
 
 - Con silencios en posiciones conocidas, los encuentra con un error máximo de 50 ms.
 - Sin aprobar nada, la exportación dura lo mismo que el original.
@@ -190,18 +201,19 @@ Ningún programa puede garantizar cero errores. Para acercarse a «sin errores»
 - Hay un vídeo de prueba por cada formato directo y otro para la conversión.
 - Tras desinstalar no quedan archivos de la app en la Biblioteca.
 
-Objetivos sin medir todavía: app de menos de 60 MB sin contar modelos, y 30 minutos de vídeo analizados en menos de un minuto en un MacBook Air con chip de Apple.
+Objetivos sin medir todavía: app de Mac de menos de 30 MB sin contar modelos ni conversor, y 30 minutos de vídeo analizados en menos de un minuto en un MacBook Air con chip de Apple.
 
 Jose Manuel comprueba con vídeos suyos la calidad de la separación y de los subtítulos.
 
 ## Orden de construcción
 
-0. **Prueba técnica desechable:** comprobar la separación de voz, la reproducción sincronizada de pistas y la exportación en el motor web de macOS y en los navegadores. Si algo falla, se revisa el diseño antes de seguir.
-1. **Silencios** en Mac y web, con todos los formatos, atajos, exportación y desinstalación.
-2. **Subtítulos.**
-3. **Pistas:** separar voz y fondo, editar cada pista y regrabar.
+0. **Prueba técnica desechable en Mac:** comprobar el aislador de voz de macOS y la reproducción sincronizada de varias pistas. Si algo falla, se revisa el diseño antes de seguir.
+1. **Mac, silencios:** revisión, formatos, atajos, exportación y desinstalación.
+2. **Mac, subtítulos.**
+3. **Mac, pistas:** separar voz y fondo, editar cada pista y regrabar.
+4. **Web:** primero una prueba técnica de la separación en el navegador, y después las mismas tres etapas en el mismo orden.
 
-Cada etapa deja una app utilizable y tiene su propio plan.
+Cada etapa deja algo utilizable y tiene su propio plan. La app de Mac va primero porque es la que usará Jose Manuel, y la web aprovecha las decisiones ya probadas.
 
 Después, por orden de recomendación: cortar borrando frases de la transcripción, detectar muletillas, separar a varias personas, acelerar silencios, formato vertical, igualar el volumen de la voz y unir clips.
 
