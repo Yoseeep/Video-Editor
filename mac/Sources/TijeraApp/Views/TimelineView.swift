@@ -236,7 +236,8 @@ final class TimelineNSView: NSView {
         let time = geometry.time(at: convert(event.locationInWindow, from: nil).x)
         switch drag {
         case .move(let target, let part, let original, let from):
-            guard abs(geometry.x(for: time) - geometry.x(for: from)) > 2 || adjustable?.range != original else { return }
+            // Un temblor al pulsar no mueve nada.
+            guard abs(geometry.x(for: time) - geometry.x(for: from)) > 3 || range(of: target) != original else { return }
             let new = original.dragged(part, by: time - from, within: limits(of: target))
             switch target {
             case .marked: setMarked(new)
@@ -261,6 +262,13 @@ final class TimelineNSView: NSView {
             }
         }
         refresh()
+    }
+
+    private func range(of target: Target) -> TimeRange? {
+        switch target {
+        case .marked: marked
+        case .segment(let id): segments.first { $0.id == id }?.range
+        }
     }
 
     private func setMarked(_ range: TimeRange) {
