@@ -32,20 +32,29 @@ for language in es en; do
   osascript -e 'tell application "System Events" to keystroke space'; sleep 5; osascript -e 'tell application "System Events" to keystroke space'
   osascript - "$([ $language = es ] && echo Acercar || echo "Zoom in")" <<'SCRIPT' || { echo "No se ha podido ampliar"; failed=1; }
 on run {wanted}
+  set seen to {}
   tell application "System Events" to tell process "Tijera"
-    repeat with element in (entire contents of window 1)
-      try
-        if role of element is "AXButton" and description of element is wanted then
-          repeat 4 times
-            click element
-            delay 0.3
-          end repeat
-          return "Ampliado"
-        end if
-      end try
+    set everything to entire contents of window 1
+    repeat with element in everything
+      set labels to {}
+      repeat with label in {"AXDescription", "AXTitle", "AXHelp"}
+        try
+          set text_ to value of attribute (contents of label) of element
+          if text_ is not missing value then set end of labels to text_ as text
+        end try
+      end repeat
+      if labels contains wanted then
+        repeat 4 times
+          click element
+          delay 0.3
+        end repeat
+        return "Ampliado"
+      end if
+      set seen to seen & labels
     end repeat
   end tell
-  error "no está el botón"
+  set AppleScript's text item delimiters to " | "
+  error "no está el botón entre: " & (seen as text)
 end run
 SCRIPT
   shot "$language-3d-ampliado" 1
