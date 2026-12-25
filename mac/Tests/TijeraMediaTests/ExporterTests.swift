@@ -181,7 +181,9 @@ private func flashesAndBeeps(_ asset: AVAsset) async throws -> (flashes: [Double
         // El sonido empieza en 2 y calla en 5–6; al quitar 3–4, debe sonar de 2 a 4 y callar de 4 a 5.
         let url = try await FixtureMaker.video(duration: 8, silences: [r(5, 6)], audioOffset: 2)
         let envelope = try #require(try await AudioAnalyzer.envelope(of: export(url, cuts: [r(3, 4)])) { _ in })
-        let silences = SilenceDetector.detect(in: envelope, settings: .init(thresholdDB: -40, margin: 0))
+        var settings = SilenceSettings(thresholdDB: -40)
+        settings.margin = 0
+        let silences = SilenceDetector.detect(in: envelope, settings: settings)
         #expect(silences.count == 2)
         #expect(abs((silences.first?.end ?? 0) - 2) < 0.08, "\(silences)")
         #expect(abs((silences.last?.start ?? 0) - 4) < 0.08 && abs((silences.last?.end ?? 0) - 5) < 0.08, "\(silences)")
