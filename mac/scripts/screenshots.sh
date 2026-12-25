@@ -17,6 +17,61 @@ shot() {
 key() { osascript -e "tell application \"System Events\" to $1" || echo "Sin permiso para pulsar teclas"; }
 quit() { osascript -e "tell application id \"$id\" to quit" || pkill -x Tijera; sleep 1; }
 
+# Busca un control de la ventana por su clase o por cualquiera de sus etiquetas, y lo pulsa o le da el foco.
+control() { # <pulsar|enfocar> <clase o -> <etiqueta o ->
+  osascript - "$@" <<'SCRIPT'
+on run {action_, role_, label_}
+  tell application "System Events" to tell process "Tijera"
+    set place to window 1
+    if (count of sheets of window 1) > 0 then set place to sheet 1 of window 1
+    repeat with element in (entire contents of place)
+      set matches to true
+      if role_ is not "-" then
+        try
+          set matches to (role of element is role_)
+        on error
+          set matches to false
+        end try
+      end if
+      if matches and label_ is not "-" then
+        set matches to false
+        repeat with attribute_ in {"AXDescription", "AXTitle", "AXHelp"}
+          try
+            if (value of attribute (contents of attribute_) of element as text) starts with label_ then set matches to true
+          end try
+        end repeat
+      end if
+      if matches then
+        if action_ is "pulsar" then
+          click element
+        else
+          set value of attribute "AXFocused" of element to true
+        end if
+        return "hecho"
+      end if
+    end repeat
+  end tell
+  error "No está el control " & role_ & " " & label_
+end run
+SCRIPT
+}
+
+# Un vídeo con voz en cada idioma: la demostración con una frase de `say` como sonido.
+voiced() { # <voz> <texto> <salida>
+  say -v "$1" -o "$RUNNER_TEMP/voz.aiff" "$2"
+  cat > "$RUNNER_TEMP/unir.swift" <<'SWIFT'
+import AVFoundation
+let a = CommandLine.arguments, mix = AVMutableComposition()
+for (path, type) in [(a[1], AVMediaType.video), (a[2], .audio)] {
+    let track = try await AVURLAsset(url: URL(filePath: path)).loadTracks(withMediaType: type)[0]
+    let range = try await track.load(.timeRange)
+    try mix.addMutableTrack(withMediaType: type, preferredTrackID: 0)!.insertTimeRange(range, of: track, at: .zero)
+}
+try await AVAssetExportSession(asset: mix, presetName: AVAssetExportPresetHighestQuality)!.export(to: URL(filePath: a[3]), as: .mp4)
+SWIFT
+  swift "$RUNNER_TEMP/unir.swift" "$video" "$RUNNER_TEMP/voz.aiff" "$3"
+}
+
 for language in es en; do
   defaults write $id AppleLanguages "($language)"
   osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $([ $language = en ] && echo true || echo false)"
@@ -70,6 +125,32 @@ SCRIPT
     [ "$(ls "$RUNNER_TEMP"/*.mp4 | wc -l)" -gt "$before" ] && break
   done
   shot "$language-6-exportado"
+  key 'key code 53'; quit
+
+  # Subtítulos: generar, corregir escribiendo letras que también son atajos, y exportar de las dos formas.
+  if [ $language = es ]; then
+    voice=Mónica; text="Hola, bienvenidos al canal. [[slnc 1500]] Hoy vamos a cortar los silencios de un vídeo."; generate="Generar"; both="En la imagen y"; fixed="cada día cocido"
+  else
+    voice=Samantha; text="Hello and welcome to the channel. [[slnc 1500]] Today we are going to cut the silences of a video."; generate="Generate"; both="In the picture and"; fixed="decided codec disc"
+  fi
+  mkdir -p "$RUNNER_TEMP/voz"; spoken="$RUNNER_TEMP/voz/Con voz $language.mp4"
+  voiced "$voice" "$text" "$spoken" || failed=1
+  open -a "$app" "$spoken"; sleep 6
+  key 'keystroke "s"'; shot "$language-7-subtitulos-vacio"
+  control pulsar AXButton "$generate" || failed=1
+  # La primera vez macOS descarga la voz.
+  for try in $(seq 1 30); do sleep 3; control enfocar AXTextArea - 2>/dev/null >&2 && break; control enfocar AXTextField - 2>/dev/null >&2 && break; done
+  sleep 1; shot "$language-8-subtitulos"
+  key 'keystroke "a" using command down'; key "keystroke \"$fixed\""; shot "$language-9-escribiendo" 1
+  key 'key code 36'; sleep 1
+  key 'keystroke "e" using command down'; sleep 2
+  control pulsar AXPopUpButton - ; sleep 1; key 'key code 125'; key 'key code 125'; key 'key code 36'; shot "$language-10-exportar"
+  key 'key code 36'; sleep 2
+  for try in 1 2 3 4; do key 'key code 36'; sleep 4; ls "$RUNNER_TEMP"/voz/*.srt 2>/dev/null | grep -q "Con voz $language" && break; done
+  sleep 3; shot "$language-11-exportado"
+  srt=$(ls "$RUNNER_TEMP"/voz/*.srt 2>/dev/null | grep "Con voz $language")
+  [ -n "$srt" ] && { echo "== $srt"; cat "$srt"; }
+  grep -q "$fixed" "${srt:-/dev/null}" 2>/dev/null || { echo "No se ha guardado la corrección en el .srt ($language)"; failed=1; }
   key 'key code 53'; quit
 done
 

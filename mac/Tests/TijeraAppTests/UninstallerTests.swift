@@ -74,6 +74,14 @@ import Testing
 
     private struct CannotMove: Error {}
 
+    @Test @MainActor func givesUpTheVoicesOnlyIfItGoesAhead() async throws {
+        var released = 0
+        _ = try await uninstaller.run(moveApp: { throw CannotMove() }, removeDataAnyway: { false }, releaseVoices: { released += 1 })
+        #expect(released == 0)
+        _ = try await uninstaller.run(moveApp: {}, removeDataAnyway: { false }, releaseVoices: { released += 1 })
+        #expect(released == 1)
+    }
+
     @Test @MainActor func canStillRemoveDataWhenTheAppCannotBeMoved() async throws {
         let work = try create("Library/Application Support/\(id)/Trabajos/a/project.json")
         #expect(try await !uninstaller.run(moveApp: { throw CannotMove() }, removeDataAnyway: { false }))

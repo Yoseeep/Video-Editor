@@ -18,10 +18,21 @@ Solo hay que hacerlo una vez por versión.
 4. Con **O** cambias entre el original y el resultado con cortes.
 5. Exporta con **⌘E**. El vídeo original no se modifica.
 
+### Subtítulos
+
+1. Pulsa **S**, elige el idioma en el que se habla y pulsa **Generar subtítulos**. Se hace en tu Mac. La primera vez, macOS descarga la voz de ese idioma.
+2. Haz clic en un subtítulo para corregirlo. Con él elegido, puedes cambiar su inicio y su fin, dividirlo donde está el vídeo con **⌘D**, unirlo con el siguiente con **⌘J** o borrarlo con **⇧⌘⌫**.
+3. Elige el tamaño, la posición y el fondo.
+4. Al exportar, decide si van en la imagen, en un archivo `.srt` o de las dos formas.
+
+Si después cortas o recuperas algo, los subtítulos se recolocan solos y tus correcciones se conservan.
+
 La tecla **?** enseña todos los atajos.
 
 ## Quitar
 
 En el menú **Tijera**, elige **Desinstalar Tijera…**. Borra los trabajos guardados, los ajustes, el conversor y los informes de fallos de la app, y manda la app a la Papelera. Tus vídeos no se tocan.
+
+Las voces para transcribir las guarda macOS y las comparte con otras apps. Tijera avisa de que ya no las necesita, y macOS las borra más adelante, cuando decide.
 
 Si solo arrastras la app a la Papelera, sus datos se quedan en tu carpeta Biblioteca.
