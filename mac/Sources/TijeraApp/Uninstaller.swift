@@ -11,14 +11,8 @@ struct Uninstaller {
             .map { home.appending(path: "Library/\($0)") }
     }
 
-    /// Primero la app: si no se puede mover, por ejemplo porque se abrió desde el instalador, se pregunta antes de borrar nada.
-    /// Devuelve `false` si al final no se ha quitado nada.
     @MainActor func run(moveApp: () async throws -> Void, removeDataAnyway: () -> Bool) async throws -> Bool {
-        do {
-            try await moveApp()
-        } catch {
-            guard removeDataAnyway() else { return false }
-        }
+        do { try await moveApp() } catch { return false }
         try removeData()
         return true
     }
@@ -57,12 +51,11 @@ struct Uninstaller {
         Task {
             let uninstaller = Uninstaller(home: .homeDirectory, bundleID: AppServices.bundleID)
             do {
-                guard try await uninstaller.run(
-                    moveApp: { _ = try await NSWorkspace.shared.recycle([Bundle.main.bundleURL]) },
-                    removeDataAnyway: confirmOnlyData
-                ) else { return }
+                // Primero la app: si no se puede mover, no se pierde ningún trabajo.
+                _ = try await NSWorkspace.shared.recycle([Bundle.main.bundleURL])
                 try uninstaller.scheduleFinalCleanup(afterExitOf: ProcessInfo.processInfo.processIdentifier)
                 UserDefaults.standard.removePersistentDomain(forName: AppServices.bundleID)
+                try uninstaller.removeData()
                 NSApp.terminate(nil)
             } catch {
                 let failure = NSAlert(error: error)
@@ -70,14 +63,5 @@ struct Uninstaller {
                 failure.runModal()
             }
         }
-    }
-
-    @MainActor private static func confirmOnlyData() -> Bool {
-        let alert = NSAlert()
-        alert.messageText = L("uninstall.title")
-        alert.informativeText = L("uninstall.onlyData")
-        alert.addButton(withTitle: L("button.cancel"))
-        alert.addButton(withTitle: L("button.delete")).hasDestructiveAction = true
-        return alert.runModal() == .alertSecondButtonReturn
     }
 }

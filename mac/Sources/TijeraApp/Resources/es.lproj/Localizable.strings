@@ -49,7 +49,7 @@
 "converter.download" = "Descargar y continuar";
 "missing.title" = "No encuentro el vídeo";
 "missing.message" = "Tu trabajo está guardado. Conecta el disco o busca el archivo.";
-"missing.different" = "Este no es el vídeo que estabas editando. Tu trabajo sigue guardado: busca el original.";
+"missing.different" = "Ese vídeo dura distinto. Elige el mismo que estabas editando.";
 "editor.silence" = "Silencio %d de %d";
 "editor.manual" = "Tramo %d de %d";
 "editor.range" = "De %@ a %@";
@@ -85,5 +85,3 @@
 "uninstall.confirm" = "Desinstalar";
 "uninstall.failed" = "No se ha podido quitar todo. Cierra Tijera y arrástrala a la Papelera. Detalle: %@";
 "error.export" = "macOS no ha podido terminar el vídeo. Inténtalo de nuevo. %@";
-"welcome.inUse" = "Ese trabajo está abierto en otra ventana. Ciérrala antes de borrarlo.";
-"uninstall.onlyData" = "macOS no deja mover Tijera a la Papelera. ¿Borrar tus trabajos guardados de todas formas? Después solo tendrás que arrastrar la app a la Papelera.";

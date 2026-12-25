@@ -4,11 +4,9 @@ import TijeraCore
 struct WelcomeView: View {
     let model: EditorModel
     let store: ProjectStore
-    let openWork: OpenWork
     let openVideo: () -> Void
     @State private var recents: [(project: Project, bytes: Int)] = []
     @State private var deleting: Project?
-    @State private var isInUse = false
 
     var body: some View {
         VStack(spacing: 24) {
@@ -28,7 +26,6 @@ struct WelcomeView: View {
         .padding(28)
         .frame(maxWidth: 720, maxHeight: .infinity)
         .onAppear(perform: reload)
-        .alert(L("welcome.inUse"), isPresented: $isInUse) {}
         .confirmationDialog(L("welcome.delete.title", deleting.map(name) ?? ""), isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting) { project in
             Button(L("button.delete"), role: .destructive) { try? store.delete(project.id); reload() }
         } message: { _ in Text(L("welcome.delete.message")) }
@@ -41,7 +38,7 @@ struct WelcomeView: View {
                 VStack(spacing: 2) {
                     ForEach(recents, id: \.project.id) { item in
                         HStack {
-                            Button { model.begin { await $0.open(project: item.project) } } label: {
+                            Button { Task { await model.open(project: item.project) } } label: {
                                 HStack {
                                     Text(name(item.project)).lineLimit(1).truncationMode(.middle)
                                     Spacer()
@@ -51,7 +48,7 @@ struct WelcomeView: View {
                                 .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
-                            Button { if openWork.contains(item.project.id) { isInUse = true } else { deleting = item.project } } label: { Image(systemName: "trash") }
+                            Button { deleting = item.project } label: { Image(systemName: "trash") }
                                 .buttonStyle(.borderless)
                                 .accessibilityLabel("\(L("button.delete")) \(name(item.project))")
                                 .help(L("button.delete"))

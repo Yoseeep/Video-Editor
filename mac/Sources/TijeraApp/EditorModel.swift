@@ -49,104 +49,51 @@ final class EditorModel {
         }
     }
 
-    var projectID: UUID? { project?.id }
-    /// Lo pone la ventana; se usa cuando se intenta abrir otra vez el mismo vídeo.
-    @ObservationIgnored var bringToFront: () -> Void = {}
-
     private let store: ProjectStore
-    private let openWork: OpenWork
     private let converterFolder: URL
     private var history = History(ReviewState(duration: 0))
     private var project: Project?
     private var asset: AVURLAsset?
     private var previewMap = CutMap(duration: 0, cuts: [])
-    @ObservationIgnored private var openTask: Task<Void, Never>?
     @ObservationIgnored private var previewTask: Task<Void, Never>?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [Any] = []
 
+    var bringToFront: () -> Void = {}
+    func begin(_ work: @escaping (EditorModel) async -> Void) { Task { await work(self) } }
+    func cancelOpening() async {}
+
     init(store: ProjectStore, converterFolder: URL, openWork: OpenWork = OpenWork()) {
         self.store = store
-        self.openWork = openWork
         self.converterFolder = converterFolder
         observePlayer()
     }
 
     // MARK: Abrir
 
-    /// Empieza a abrir un vídeo. A diferencia de llamar a `open`, se puede cancelar y se para al cerrar la ventana.
-    func begin(_ work: @escaping (EditorModel) async -> Void) {
-        let previous = openTask
-        previous?.cancel()
-        openTask = Task {
-            await previous?.value
-            if !Task.isCancelled { await work(self) }
-        }
-    }
-
-    /// Deja la ventana como si no se hubiera abierto nada.
-    func cancelOpening() async {
-        openTask?.cancel()
-        await openTask?.value
-        guard phase != .ready else { return }
-        project = nil
-        sourceURL = nil
-        history = History(ReviewState(duration: 0))
-        relocationFailed = false
-        phase = .empty
-    }
-
     func open(_ url: URL) async {
-        if let saved = store.find(sourcePath: url.path, stamp: SourceStamp(of: url)) {
+        if let saved = store.find(sourcePath: url.path) {
             await open(project: saved, at: url)
         } else {
-            await open(project: newProject(for: url), at: url)
+            let bookmark = (try? url.bookmarkData()) ?? Data()
+            await open(project: Project(sourcePath: url.path, bookmark: bookmark, settings: settings, review: ReviewState(duration: 0)), at: url)
         }
-    }
-
-    private func newProject(for url: URL) -> Project {
-        Project(sourcePath: url.path, bookmark: (try? url.bookmarkData()) ?? Data(), settings: settings, review: ReviewState(duration: 0))
     }
 
     func open(project: Project) async {
         var stale = false
         // El marcador encuentra el vídeo aunque se haya movido o renombrado.
         let found = try? URL(resolvingBookmarkData: project.bookmark, options: .withoutUI, relativeTo: nil, bookmarkDataIsStale: &stale)
-        let url = found ?? URL(filePath: project.sourcePath)
-        if let expected = project.stamp, let stamp = SourceStamp(of: url), stamp != expected {
-            guard project.review.duration > 0 else { return await open(url) }
-            guard !openWork.reveal(url, id: project.id, except: self) else { return }
-            // En su sitio hay ahora otro vídeo: sus cortes no valen para él.
-            restore(project, at: url)
-            relocationFailed = true
-            phase = .sourceMissing
-            return
-        }
-        await open(project: project, at: url)
-    }
-
-    /// Recupera lo guardado aunque el vídeo no esté disponible.
-    private func restore(_ project: Project, at url: URL) {
-        openWork.add(self)
-        self.project = project
-        sourceURL = url
-        if project.review.duration > 0 { settings = project.settings }
-        history = History(project.review)
+        await open(project: project, at: found ?? URL(filePath: project.sourcePath))
     }
 
     private func open(project: Project, at url: URL) async {
-        guard !openWork.reveal(url, id: project.id, except: self) else { return }
-        restore(project, at: url)
+        self.project = project
+        sourceURL = url
         guard FileManager.default.fileExists(atPath: url.path) else {
+            history = History(project.review)
             phase = project.review.duration > 0 ? .sourceMissing : .failed(L("error.missing"))
             return
-        }
-        phase = .analyzing(0)
-        let stamp = SourceStamp(of: url)
-        if project.stamp != stamp {
-            // La copia convertida era de otro archivo.
-            if project.stamp != nil { self.project?.convertedFile = nil }
-            self.project?.stamp = stamp
         }
         if project.sourcePath != url.path {
             self.project?.sourcePath = url.path
@@ -169,17 +116,12 @@ final class EditorModel {
 
     func relocate(to url: URL) async {
         guard let project else { return }
-        if let stamp = project.stamp, stamp == SourceStamp(of: url) {
-            relocationFailed = false
-        } else {
-            // Si macOS no sabe cuánto dura, no se puede asegurar que sea el mismo.
-            let duration = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 0
-            relocationFailed = abs(duration - project.review.duration) > 0.5
-        }
+        let duration = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 0
+        // Un vídeo convertido puede no abrirse aquí; en ese caso se comprueba después de convertirlo.
+        relocationFailed = duration > 0 && abs(duration - project.review.duration) > 0.5
         guard !relocationFailed else { return }
         var current = project
         current.review = review
-        current.settings = settings
         await open(project: current, at: url)
     }
 
@@ -201,7 +143,6 @@ final class EditorModel {
             let envelope = try await AudioAnalyzer.envelope(of: asset) { [weak self] value in
                 Task { @MainActor in if case .analyzing = self?.phase { self?.phase = .analyzing(value) } }
             }
-            try Task.checkCancellation()
             self.asset = asset
             self.envelope = envelope
             if project.review.duration > 0 {
@@ -214,7 +155,7 @@ final class EditorModel {
             phase = .ready
             redetect()
             selection = (review.segments.first { $0.decision == .pending } ?? review.segments.first)?.id
-            save(always: true)
+            save()
             rebuildPreview()
         } catch {
             fail(error)
@@ -229,7 +170,6 @@ final class EditorModel {
         }
         phase = .analyzing(0)
         if case .ready(let url) = try await MediaOpener.inspect(source) { return url }
-        try Task.checkCancellation()
         guard let converter = Converter.installed(in: converterFolder) else {
             phase = .needsConverter(bytes: Converter.downloadBytes)
             return nil
@@ -241,13 +181,11 @@ final class EditorModel {
             Task { @MainActor in if case .converting = self?.phase { self?.phase = .converting(value) } }
         }
         self.project?.convertedFile = converted.lastPathComponent
-        // Se apunta ya: si algo falla después, no hay que volver a convertir ni queda un archivo suelto.
-        if let project = self.project { try store.save(project) }
         return converted
     }
 
     private func fail(_ error: any Error) {
-        guard !Task.isCancelled, !(error is CancellationError) else { return }
+        guard !(error is CancellationError) else { return }
         phase = .failed(describe(error))
     }
 
@@ -259,8 +197,7 @@ final class EditorModel {
         return switch command {
         case .undo: history.canUndo
         case .redo: history.canRedo
-        case .cut: markedRange != nil || selectedSegment != nil
-        case .keep, .previewJoin: markedRange == nil && selectedSegment != nil
+        case .cut, .keep, .previewJoin: selectedSegment != nil
         case .previous, .next: !review.segments.isEmpty
         case .cutAll: review.pendingCount > 0
         case .markRange: markedRange != nil
@@ -276,14 +213,14 @@ final class EditorModel {
         case .playPause: togglePlayback()
         case .previous: moveSelection(by: -1)
         case .next: moveSelection(by: 1)
-        case .cut: if markedRange != nil { cutMarkedRange() } else { decide(.cut) }
+        case .cut: decide(.cut)
         case .keep: decide(.keep)
         case .cutAll: change { $0.cutAllPending() }
         case .markRange: cutMarkedRange()
         case .previewJoin: previewJoin()
         case .toggleOriginal: showsOriginal.toggle()
-        case .undo: moveInHistory { $0.undo() }
-        case .redo: moveInHistory { $0.redo() }
+        case .undo: history.undo(); afterHistoryMove()
+        case .redo: history.redo(); afterHistoryMove()
         case .export: player.pause(); showsExport = true
         case .showShortcuts: showsShortcuts.toggle()
         }
@@ -318,7 +255,6 @@ final class EditorModel {
 
     func select(_ segment: Segment) {
         selection = segment.id
-        markedRange = nil
         // Un poco antes, para oír cómo se llega al silencio.
         seek(to: max(segment.range.start - 1, 0))
     }
@@ -329,22 +265,9 @@ final class EditorModel {
         afterChange(from: cuts)
     }
 
-    /// Deshace o rehace y selecciona lo que ha cambiado, para que la siguiente tecla actúe sobre lo que se está viendo.
-    private func moveInHistory(_ move: (inout History<ReviewState>) -> Void) {
-        let before = review.segments
-        move(&history)
-        let after = review.segments
-        let vanished = before.filter { old in !after.contains { $0.id == old.id } }
-        let changed = after.first { new in before.contains { $0.id == new.id && $0 != new } }
-            ?? after.first { new in !before.contains { $0.id == new.id } && vanished.contains { $0.range.overlaps(new.range) } }
-            ?? after.first { new in new.decision != .pending && !before.contains { $0.id == new.id } }
-        let selected = selection
+    private func afterHistoryMove() {
         redetect()
-        if let changed, let target = review.segments.first(where: { $0.id == changed.id }) ?? review.segments.first(where: { $0.range.overlaps(changed.range) }) {
-            select(target)
-        } else {
-            selection = review.segments.first { $0.id == selected }?.id
-        }
+        if selectedSegment == nil { selection = review.segments.first?.id }
         afterChange(from: nil)
     }
 
@@ -451,13 +374,6 @@ final class EditorModel {
     func close() async {
         previewTask?.cancel()
         player.pause()
-        stop()
-        openWork.remove(self)
-    }
-
-    /// Para lo que esté en marcha, incluido el conversor, y guarda. Al salir de la app no hay tiempo para esperar.
-    func stop() {
-        openTask?.cancel()
         saveNow()
     }
 
@@ -474,10 +390,8 @@ final class EditorModel {
         }
     }
 
-    /// Sin cambios no se escribe nada, salvo al abrir, que apunta la fecha.
-    private func save(always: Bool = false) {
+    private func save() {
         guard review.duration > 0, var project else { return }
-        guard always || project.settings != settings || project.review != review else { return }
         project.settings = settings
         project.review = review
         project.updatedAt = Date()

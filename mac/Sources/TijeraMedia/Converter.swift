@@ -52,8 +52,6 @@ public struct Converter: Sendable {
 
     /// Crea en `folder` una copia que macOS puede leer. Si basta con cambiar el contenedor, la imagen no se toca.
     public func convert(_ source: URL, into folder: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
-        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Convertir un vídeo")
-        defer { ProcessInfo.processInfo.endActivity(activity) }
         let output = folder.appending(path: "convertido-\(UUID().uuidString).mov")
         var finished = false
         defer { if !finished { try? FileManager.default.removeItem(at: output) } }

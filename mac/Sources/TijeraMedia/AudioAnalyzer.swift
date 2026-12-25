@@ -6,10 +6,10 @@ import TijeraCore
 public enum AudioAnalyzer {
     private static let sampleRate = 48_000.0
 
-    /// Mide el volumen de las pistas que suenan, mezcladas. Devuelve `nil` si el vídeo no tiene audio.
+    /// Mide el volumen de todas las pistas mezcladas. Devuelve `nil` si el vídeo no tiene audio.
     public static func envelope(of asset: AVAsset, window: Double = 0.01,
                                 progress: @escaping @Sendable (Double) -> Void) async throws -> LevelEnvelope? {
-        let tracks = try await TrackSelection.tracks(of: asset, .audio)
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
         guard !tracks.isEmpty else { return nil }
         let duration = try await asset.load(.duration).seconds
 

@@ -31,23 +31,12 @@ public final class ProjectStore: Sendable {
             .sorted { $0.0.updatedAt > $1.0.updatedAt }
     }
 
-    /// El trabajo de ese vídeo. Con `stamp`, se descarta si el contenido del archivo ya es otro.
-    public func find(sourcePath: String, stamp: SourceStamp? = nil) -> Project? {
-        list().map(\.project).first { $0.sourcePath == sourcePath && (stamp == nil || $0.stamp == nil || $0.stamp == stamp) }
-    }
+    /// STUB
+    public func find(sourcePath: String, stamp: SourceStamp?) -> Project? { find(sourcePath: sourcePath) }
+    public func sweep() {}
 
-    /// Borra las conversiones que quedaron a medias, por ejemplo si se cerró la app. Un trabajo dañado no se toca.
-    public func sweep() {
-        let files = FileManager.default
-        for folder in (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
-            guard let id = UUID(uuidString: folder.lastPathComponent) else { continue }
-            guard files.fileExists(atPath: file(for: id).path) else { try? files.removeItem(at: folder); continue }
-            guard let project = try? load(id) else { continue }
-            for item in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-            where item.lastPathComponent.hasPrefix("convertido-") && item.lastPathComponent != project.convertedFile {
-                try? files.removeItem(at: item)
-            }
-        }
+    public func find(sourcePath: String) -> Project? {
+        list().first { $0.project.sourcePath == sourcePath }?.project
     }
 
     public func delete(_ id: UUID) throws {
