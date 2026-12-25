@@ -1,0 +1,22 @@
+name: Prueba de transcripción
+on:
+  push:
+    paths: ['spikes/transcription/**']
+permissions:
+  contents: read
+jobs:
+  spike:
+    runs-on: macos-26
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sw_vers
+          swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos26.0 -O spikes/transcription/main.swift -o transcribir
+          say -v '?' | grep es_ | head
+          voice=$(say -v '?' | grep es_ES | head -1 | sed 's/  .*//')
+          say -v "$voice" -o corto.aiff "Hola, bienvenidos al canal. [[slnc 1500]] Hoy vamos a ver cómo cortar los silencios de un vídeo. [[slnc 2000]] Es muy fácil, y solo hacen falta tres pasos."
+          for i in $(seq 1 40); do echo "Este es el párrafo número $i de una grabación más larga. Sirve para medir cuánto tarda el transcriptor en un vídeo de varios minutos, con frases normales y alguna pausa."; done > largo.txt
+          say -v "$voice" -f largo.txt -o largo.aiff
+          ./transcribir es-ES corto.aiff largo.aiff | cut -c1-1500
