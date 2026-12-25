@@ -18,12 +18,18 @@ struct FixtureMaker {
     static func video(duration: Double, silences: [TimeRange]? = [], secondTrack: [TimeRange]? = nil,
                       size: CGSize = CGSize(width: 160, height: 90), fps: Int = 10, audioOffset: Double = 0,
                       transform: CGAffineTransform = .identity, codec: AVVideoCodecType = .h264,
-                      beepAndFlashEvery interval: Int? = nil, secondTrackEnabled: Bool = true) async throws -> URL {
+                      beepAndFlashEvery interval: Int? = nil, secondTrackEnabled: Bool = true, hdr: Bool = false) async throws -> URL {
         let url = try folder().appending(path: "video.mov")
         nonisolated(unsafe) let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        nonisolated(unsafe) let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: codec, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
-        ])
+        var settings: [String: Any] = [AVVideoCodecKey: hdr ? AVVideoCodecType.hevc : codec, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height]
+        if hdr {
+            settings[AVVideoColorPropertiesKey] = [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_2020, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_2100_HLG,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_2020,
+            ]
+            settings[AVVideoCompressionPropertiesKey] = [AVVideoProfileLevelKey: "HEVC_Main10_AutoLevel"]
+        }
+        nonisolated(unsafe) let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         video.transform = transform
         nonisolated(unsafe) let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,

@@ -9,4 +9,12 @@ public enum MediaError: Error, Equatable {
     case conversionFailed(String)
     case downloadFailed
     case exportFailed(String)
+    case noAudio
+    case languageUnavailable
+    case modelDownloadFailed
+    case transcriptionFailed(String)
+    /// Ya hay un `.srt` con ese nombre y nadie ha dicho que se sustituya.
+    case captionFileExists
+    /// El vídeo sí se ha guardado.
+    case captionFileFailed
 }
