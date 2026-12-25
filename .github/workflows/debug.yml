@@ -1,0 +1,24 @@
+name: Debug
+on:
+  push:
+    paths: ['.github/workflows/debug.yml']
+jobs:
+  d:
+    runs-on: macos-26
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        t: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set +e
+          swift build --package-path mac --build-tests 2>&1 | tail -2
+          for n in $(seq 1 90); do
+            (swift test --package-path mac --skip-build --filter ExporterTests --skip staysInSync --skip cancelLeaves > log.txt 2>&1; echo FIN >> log.txt) &
+            for i in $(seq 1 15); do grep -q FIN log.txt && break; sleep 1; done
+            grep -q FIN log.txt && { echo "vuelta $n: $(grep -a 'Test run with' log.txt)"; continue; }
+            echo "COLGADO en vuelta $n"; grep -a started log.txt | wc -l; grep -aE "passed|failed" log.txt
+            P=$(pgrep -f swiftpm-testing-helper | tail -1); sample $P 2 -file s.txt >/dev/null; sed -n '/Call graph/,/Total number/p' s.txt | cut -c1-200 | grep -vE "start_wqthread|_pthread_start" | head -500; pkill -f swiftpm-testing; exit 1
+          done
