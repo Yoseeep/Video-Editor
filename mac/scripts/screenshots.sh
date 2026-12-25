@@ -1,9 +1,9 @@
 #!/bin/bash
 # Abre la app con un vídeo de prueba y guarda capturas en claro y oscuro, español e inglés.
-# Solo para GitHub Actions: cambia preferencias del sistema. Uso: screenshots.sh <app> <salida>
+# Solo para GitHub Actions: cambia preferencias del sistema. Uso: screenshots.sh <app> <salida> <es|en>
 set -uo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Solo para GitHub Actions"; exit 1; }
-app=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); out=$2; mkdir -p "$out"
+app=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); out=$2; language=$3; mkdir -p "$out"
 id=io.github.yoseeep.tijera
 video="$RUNNER_TEMP/Mi grabación.mp4"
 cp "$(dirname "$0")/../../shared/fixtures/video/demostracion.mp4" "$video"
@@ -63,7 +63,10 @@ voiced() { # <voz> <texto> <salida>
 import AVFoundation
 let a = CommandLine.arguments, mix = AVMutableComposition()
 for (path, type) in [(a[1], AVMediaType.video), (a[2], .audio)] {
-    let track = try await AVURLAsset(url: URL(filePath: path)).loadTracks(withMediaType: type)[0]
+    let source = AVURLAsset(url: URL(filePath: path))
+    // La pista deja de servir si su vídeo se libera antes de usarla.
+    defer { withExtendedLifetime(source) {} }
+    let track = try await source.loadTracks(withMediaType: type)[0]
     let range = try await track.load(.timeRange)
     try mix.addMutableTrack(withMediaType: type, preferredTrackID: 0)!.insertTimeRange(range, of: track, at: .zero)
 }
@@ -72,7 +75,7 @@ SWIFT
   swift "$RUNNER_TEMP/unir.swift" "$video" "$RUNNER_TEMP/voz.wav" "$3"
 }
 
-for language in es en; do
+{
   defaults write $id AppleLanguages "($language)"
   osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $([ $language = en ] && echo true || echo false)"
   open "$app"; shot "$language-1-inicio" 4
@@ -152,10 +155,10 @@ SCRIPT
   [ -n "$srt" ] && { echo "== $srt"; cat "$srt"; }
   grep -q "$fixed" "${srt:-/dev/null}" 2>/dev/null || { echo "No se ha guardado la corrección en el .srt ($language)"; failed=1; }
   key 'key code 53'; quit
-done
+}
 
 echo "== Exportado"; ls -l "$RUNNER_TEMP"/*.mp4
-[ "$(ls "$RUNNER_TEMP"/*.mp4 | wc -l)" -eq 3 ] || { echo "No se ha exportado en los dos idiomas"; failed=1; }
+[ "$(ls "$RUNNER_TEMP"/*.mp4 | wc -l)" -eq 2 ] || { echo "No se ha exportado"; failed=1; }
 
 echo "== Desinstalar"
 rm -rf /Applications/Tijera.app; cp -R "$app" /Applications/

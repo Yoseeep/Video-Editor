@@ -20,7 +20,11 @@ jobs:
       - run: swift test --package-path mac --filter ${{ matrix.suite }}
 
   app:
-    name: App, capturas y desinstalación
+    name: App, capturas y desinstalación (${{ matrix.language }})
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [es, en]
     runs-on: macos-26
     timeout-minutes: 12
     continue-on-error: ${{ contains(github.event.head_commit.message, '[rojo]') }}
@@ -29,9 +33,10 @@ jobs:
       - run: mac/scripts/bundle.sh out
       - run: mac/scripts/dmg.sh out/Tijera.app out/Tijera.dmg
       - uses: actions/upload-artifact@v4
+        if: matrix.language == 'es'
         with: { name: Tijera, path: out/Tijera.dmg }
       - name: Usar la app como una persona
-        run: mac/scripts/screenshots.sh out/Tijera.app capturas
+        run: mac/scripts/screenshots.sh out/Tijera.app capturas ${{ matrix.language }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: capturas, path: capturas }
+        with: { name: "capturas-${{ matrix.language }}", path: capturas }
