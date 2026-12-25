@@ -83,6 +83,7 @@ extension EditorModel {
     // MARK: Corregir
 
     var isTyping: Bool { captionDraft != nil }
+    var canEditCaptions: Bool { true }
 
     /// El tramo del subtítulo elegido, si se está viendo el panel.
     var captionRange: TimeRange? {

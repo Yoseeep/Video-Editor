@@ -19,6 +19,11 @@ private actor Gate {
     }
 }
 
+private actor Counter {
+    private var count = 0
+    func next() -> Int { count += 1; return count }
+}
+
 @MainActor @Suite(.timeLimit(.minutes(4))) final class CaptionModelTests {
     let store = ProjectStore(root: FileManager.default.temporaryDirectory.appending(path: "tijera-subtitulos-\(UUID().uuidString)"))
 
@@ -131,6 +136,55 @@ private actor Gate {
         await gate.open()
         await model.settleCaptions()
         #expect(model.review.cuts.count == 1 && texts(model).count == 3)
+    }
+
+    @Test func captionsAreLockedWhileListeningAgain() async throws {
+        let gate = Gate(), first = Gate()
+        await first.open()
+        let calls = Counter()
+        let (model, _) = try await opened { _, _, _ in
+            try await (await calls.next() == 1 ? first : gate).wait()
+            return CaptionModelTests.words
+        }
+        model.generateCaptions()
+        await model.settleCaptions()
+        model.showsCaptions = true
+        let id = try #require(model.captions).captions[1].id
+        model.selectCaption(id)
+        model.generateCaptions()
+        model.type("Lo que escribo", in: id)
+        #expect(!model.isTyping && !model.canEditCaptions)
+        #expect(!model.isEnabled(.deleteCaption) && !model.isEnabled(.mergeCaption))
+        await gate.open()
+        await model.settleCaptions()
+        #expect(model.canEditCaptions && texts(model).count == 3)
+    }
+
+    @Test func losingTheVideoStopsListening() async throws {
+        let gate = Gate()
+        let (model, url) = try await opened { _, _, _ in try await gate.wait(); return CaptionModelTests.words }
+        model.generateCaptions()
+        try await Task.sleep(for: .milliseconds(50))
+        try FileManager.default.removeItem(at: url)
+        model.checkSource()
+        await model.settleCaptions()
+        #expect(await gate.wasCancelled)
+        #expect(model.captionPhase == .idle && model.captions == nil)
+    }
+
+    @Test func untouchedTextIsNotTyping() async throws {
+        let model = try await generated()
+        model.type("Hola a todos.", in: try #require(model.captions).captions[0].id)
+        #expect(!model.isTyping)
+        model.perform(.undo)
+        #expect(model.captions == nil)
+    }
+
+    @Test func aSelectedCaptionReplacesTheSelectedSilence() async throws {
+        let model = try await generated()
+        #expect(model.selectedSegment != nil)
+        model.selectCaption(try #require(model.captions).captions[1].id)
+        #expect(model.selectedSegment == nil && !model.isEnabled(.cut))
     }
 
     @Test func failedDownloadLeavesTheRestWorking() async throws {

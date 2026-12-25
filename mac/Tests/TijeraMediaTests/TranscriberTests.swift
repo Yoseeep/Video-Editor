@@ -27,6 +27,7 @@ import TijeraCore
 
     @Test func spanishIsOffered() async {
         let languages = await Transcriber.languages().map { $0.identifier(.bcp47) }
+        #expect(!languages.contains { $0.hasPrefix("ja") || $0.hasPrefix("zh") || $0.hasPrefix("yue") }, "sin espacios entre palabras aún no se pueden repartir")
         #expect(languages.contains("es-ES") && Set(languages).count == languages.count)
     }
 

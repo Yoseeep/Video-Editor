@@ -53,7 +53,26 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
         track.split(first, at: 2.6)
         #expect(track.captions.map(\.text) == ["uno dos", "tres", "cuatro cinco"])
         #expect(track.captions.map(\.range) == [r(1, 3), r(3, 4), r(6, 8)])
+        #expect(track.hasCorrections)
+    }
+
+    @Test mutating func movingACaptionDoesNotBringBackCutWords() {
+        track.setRange(first, r(1, 4.5))
+        #expect(shown(r(2, 3)).map(\.text) == ["uno tres", "cuatro cinco"])
+        #expect(shown(r(2, 3))[0].range == r(1, 3.5))
+        track.split(first, at: 2.6)
+        #expect(track.captions.map(\.text) == ["uno dos", "tres", "cuatro cinco"])
+        #expect(track.captions.map(\.range) == [r(1, 2.6), r(2.6, 4.5), r(6, 8)])
+        track.merge(first)
+        #expect(shown(r(2, 3)).map(\.text) == ["uno tres", "cuatro cinco"])
+    }
+
+    @Test mutating func removingOrMergingCountsAsCorrecting() {
         #expect(!track.hasCorrections)
+        var other = track
+        track.remove(first)
+        other.merge(other.captions[0].id)
+        #expect(track.hasCorrections && other.hasCorrections)
     }
 
     @Test mutating func splitCorrectedByProportion() {
@@ -85,7 +104,6 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
 
     @Test mutating func mergedAutomaticKeepsFollowingWords() {
         track.merge(first)
-        #expect(!track.hasCorrections)
         #expect(shown(r(2, 7)).map(\.text) == ["uno cinco"])
     }
 
