@@ -24,6 +24,9 @@ for language in es en; do
   quit
   open -a "$app" "$video"; shot "$language-2-editor" 6
   key 'keystroke "c"'; key 'keystroke "d"'; shot "$language-3-decisiones"
+  # Marcar un tramo con el teclado, viendo el original.
+  key 'keystroke "o"'; key 'keystroke "i"'; shot "$language-3b-marcado-original"
+  key 'key code 53'; key 'keystroke "o"'; shot "$language-3c-deseleccionado" 1
   key 'keystroke "?"'; shot "$language-4-atajos" 1
   key 'key code 53'; key 'keystroke "e" using command down'; shot "$language-5-exportar"
   before=$(ls "$RUNNER_TEMP"/*.mp4 | wc -l)

@@ -26,7 +26,9 @@ final class EditorModel {
     private(set) var relocationFailed = false
     private(set) var isPreviewingJoin = false
     var selection: UUID?
-    var markedRange: TimeRange?
+    var markedRange: TimeRange? {
+        didSet { if markedRange != nil { selection = nil } }
+    }
     var showsShortcuts = false
     var showsExport = false
     var showsOriginal = false {
@@ -37,7 +39,12 @@ final class EditorModel {
     }
 
     let player = AVPlayer()
-    var shownTime: (position: Double, total: Double) { (0, 0) }
+    /// Lo que marca el reloj: con los cortes puestos cuenta sobre el resultado, no sobre el original.
+    var shownTime: (position: Double, total: Double) {
+        if showsOriginal { return (position, review.duration) }
+        let map = CutMap(duration: review.duration, cuts: review.cuts)
+        return (map.toOutput(position), map.outputDuration)
+    }
     var review: ReviewState { history.current }
     var outputDuration: Double { CutMap(duration: review.duration, cuts: review.cuts).outputDuration }
     var selectedSegment: Segment? { review.segments.first { $0.id == selection } }
@@ -267,7 +274,8 @@ final class EditorModel {
         case .markRange: markedRange != nil
         case .export: outputDuration > 0
         case .playPause: player.currentItem != nil
-        case .markStart, .markEnd, .deselect: true
+        case .markStart, .markEnd: true
+        case .deselect: markedRange != nil || selectedSegment != nil
         case .toggleOriginal, .showShortcuts: true
         }
     }
@@ -277,7 +285,9 @@ final class EditorModel {
         switch command {
         case .playPause: togglePlayback()
         case .previous: moveSelection(by: -1)
-        case .markStart, .markEnd, .deselect: break
+        case .markStart: markStart()
+        case .markEnd: markEnd()
+        case .deselect: markedRange = nil; selection = nil
         case .next: moveSelection(by: 1)
         case .cut: if markedRange != nil { cutMarkedRange() } else { decide(.cut) }
         case .keep: decide(.keep)
@@ -314,9 +324,27 @@ final class EditorModel {
 
     private func moveSelection(by step: Int) {
         let segments = review.segments
-        let current = segments.firstIndex { $0.id == selection }
-        let index = current.map { min(max($0 + step, 0), segments.count - 1) } ?? 0
-        select(segments[index])
+        if let current = segments.firstIndex(where: { $0.id == selection }) {
+            select(segments[min(max(current + step, 0), segments.count - 1)])
+        } else if step > 0 {
+            // Sin nada elegido se sigue desde donde va la reproducción.
+            select(segments.first { $0.range.start > position } ?? segments[segments.count - 1])
+        } else {
+            select(segments.last { $0.range.start < position } ?? segments[0])
+        }
+    }
+
+    /// Un tramo nuevo dura un segundo hasta que se marca el otro extremo.
+    private func markStart() {
+        let start = min(position, review.duration - 0.05)
+        let end = markedRange.map(\.end).flatMap { $0 > start ? $0 : nil }
+        markedRange = TimeRange(start: start, end: end ?? min(start + 1, review.duration))
+    }
+
+    private func markEnd() {
+        let end = max(position, 0.05)
+        let start = markedRange.map(\.start).flatMap { $0 < end ? $0 : nil }
+        markedRange = TimeRange(start: start ?? max(end - 1, 0), end: end)
     }
 
     func select(_ segment: Segment) {
@@ -359,7 +387,7 @@ final class EditorModel {
     private func redetect() {
         guard let envelope else { return }
         history.amend { $0.replaceDetected(SilenceDetector.detect(in: envelope, settings: settings)) }
-        if selectedSegment == nil { selection = review.segments.first { $0.decision == .pending }?.id }
+        if selection != nil, selectedSegment == nil { selection = review.segments.first { $0.decision == .pending }?.id }
     }
 
     // MARK: Vista previa
