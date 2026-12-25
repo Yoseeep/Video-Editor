@@ -1,6 +1,6 @@
 # Editor de vídeo para Mac y web: diseño
 
-Primera versión: 24 de diciembre de 2026. Actualizado el 25 con los cambios de Jose Manuel. Estado: pendiente de aprobación.
+Primera versión: 24 de diciembre de 2026. Actualizado el 25 con los cambios de Jose Manuel. Estado: aprobado por Jose Manuel el 25 de diciembre de 2026.
 
 Nombre provisional: **Tijera**.
 
