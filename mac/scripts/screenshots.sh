@@ -155,6 +155,8 @@ SWIFT
   for try in $(seq 1 20); do sleep 2; control mirar AXButton "$solo" >/dev/null 2>&1 && break; done
   shot "$language-13-pistas" 1
   key 'keystroke "t"'; key 'keystroke "i"'; key 'key code 51'; key 'keystroke "a"'; shot "$language-14-borrado" 1
+  # Regrabar. Los Mac de GitHub pueden no tener micrófono: entonces se ve el aviso.
+  key 'keystroke "t"'; key 'keystroke "r"'; shot "$language-15-regrabar" 1; key 'key code 53'
   control mirar AXButton "$solo" >/dev/null || { echo "No se ha separado la voz"; failed=1; }
   ls -l ~/Library/Application\ Support/$id/Trabajos/*/*.m4a || { echo "No están los archivos de la voz"; failed=1; }
   key 'key code 53'; quit

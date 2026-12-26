@@ -28,11 +28,18 @@ Solo hay que hacerlo una vez por versión.
 
 Si después cortas o recuperas algo, los subtítulos se recolocan solos y tus correcciones se conservan.
 
+### Sonido
+
+1. Pulsa **V** para separar la voz del fondo. Cada una queda en su pista, y tu vídeo no se toca. Los trabajos con la voz separada ocupan unos 2,5 MB más por minuto.
+2. Con **T** cambias de pista. **A** la deja sonar sola, **X** la silencia y su deslizador cambia el volumen.
+3. Marca un tramo y pulsa **⌫** para borrar solo el sonido de esa pista, por ejemplo un murmullo. El vídeo sigue igual de largo.
+4. Para corregir una palabra, marca el tramo y pulsa **R**. Tras una cuenta atrás, habla mientras ves el vídeo. Luego escuchas cómo queda y decides: **Return** la acepta, **R** la repite y **Esc** la descarta. La primera vez, macOS pide permiso para usar el micrófono.
+
 La tecla **?** enseña todos los atajos.
 
 ## Quitar
 
-En el menú **Tijera**, elige **Desinstalar Tijera…**. Borra los trabajos guardados, los ajustes, el conversor y los informes de fallos de la app, y manda la app a la Papelera. Tus vídeos no se tocan.
+En el menú **Tijera**, elige **Desinstalar Tijera…**. Borra los trabajos guardados, los ajustes, el conversor, los informes de fallos y el permiso del micrófono, y manda la app a la Papelera. Tus vídeos no se tocan.
 
 Las voces para transcribir las guarda macOS y las comparte con otras apps. Tijera avisa de que ya no las necesita, y macOS las borra más adelante, cuando decide.
 

@@ -261,6 +261,8 @@ extension EditorModel {
                     return end > start ? Word(text: word.text, range: TimeRange(start: start, end: end)) : nil
                 }
                 captionPhase = .idle
+                // Mientras se escuchaba, la toma se ha podido deshacer.
+                guard audio?.files.contains(take.file) == true else { return }
                 // Si no se ha hecho nada más, se deshace junto con la toma.
                 replaceCaptions(joining: history.current == result) { $0.replace(take.range, with: words, lineLength: lineLength) }
             } catch {

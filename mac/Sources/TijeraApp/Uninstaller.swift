@@ -28,8 +28,10 @@ struct Uninstaller {
 
     /// Primero la app: si no se puede mover, por ejemplo porque se abrió desde el instalador, se pregunta antes de borrar nada.
     /// Devuelve `false` si al final no se ha quitado nada.
-    @MainActor func run(moveApp: () async throws -> Void, removeDataAnyway: () -> Bool,
+    /// Los permisos van antes porque macOS solo los olvida mientras aún conoce la app. Si no puede, no impide desinstalar.
+    @MainActor func run(resetPermissions: () throws -> Void = {}, moveApp: () async throws -> Void, removeDataAnyway: () -> Bool,
                         releaseVoices: () async -> Void = {}) async throws -> Bool {
+        try? resetPermissions()
         do {
             try await moveApp()
         } catch {
@@ -38,6 +40,12 @@ struct Uninstaller {
         await releaseVoices()
         try removeData()
         return true
+    }
+
+    /// Quita la app de la lista de permisos del micrófono.
+    func forgetMicrophone() throws {
+        let process = try Process.run(URL(filePath: "/usr/bin/tccutil"), arguments: ["reset", "Microphone", bundleID])
+        process.waitUntilExit()
     }
 
     func removeData() throws {
@@ -75,6 +83,7 @@ struct Uninstaller {
             let uninstaller = Uninstaller(home: .homeDirectory, bundleID: AppServices.bundleID)
             do {
                 guard try await uninstaller.run(
+                    resetPermissions: uninstaller.forgetMicrophone,
                     moveApp: { _ = try await NSWorkspace.shared.recycle([Bundle.main.bundleURL]) },
                     removeDataAnyway: confirmOnlyData,
                     // Las guarda macOS, no la app: solo se le puede decir que ya no hacen falta.

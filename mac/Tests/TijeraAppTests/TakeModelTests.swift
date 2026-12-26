@@ -75,7 +75,8 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
         model.perform(.undo)
         await model.settle()
         #expect(model.audio?.tracks[0].takes.isEmpty == true)
-        #expect(Sounds.tone(440, in: try await heard(model), 3.1, 4.9) > -14)
+        sound = try await heard(model)
+        #expect(Sounds.tone(440, in: sound, 3.1, 4.9) > -14)
     }
 
     /// La toma y la voz de alrededor suenan igual de fuerte.
@@ -106,7 +107,8 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
         model.perform(.deselect)
         await model.settle()
         #expect(model.takePhase == .idle && model.history.current == before && files(model).isEmpty && model.markedRange == r(3, 5))
-        #expect(!model.player.isMuted && Sounds.tone(440, in: try await heard(model), 3.1, 4.9) > -14)
+        let sound = try await heard(model)
+        #expect(!model.player.isMuted && Sounds.tone(440, in: sound, 3.1, 4.9) > -14)
     }
 
     @Test func repeatingReplacesTheTake() async throws {
