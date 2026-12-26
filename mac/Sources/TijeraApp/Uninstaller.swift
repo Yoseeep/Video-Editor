@@ -1,4 +1,5 @@
 import AppKit
+import TijeraMedia
 
 /// Quita todo lo que la app deja en la Biblioteca. Solo toca rutas exactas con su identificador.
 struct Uninstaller {
@@ -27,12 +28,14 @@ struct Uninstaller {
 
     /// Primero la app: si no se puede mover, por ejemplo porque se abrió desde el instalador, se pregunta antes de borrar nada.
     /// Devuelve `false` si al final no se ha quitado nada.
-    @MainActor func run(moveApp: () async throws -> Void, removeDataAnyway: () -> Bool) async throws -> Bool {
+    @MainActor func run(moveApp: () async throws -> Void, removeDataAnyway: () -> Bool,
+                        releaseVoices: () async -> Void = {}) async throws -> Bool {
         do {
             try await moveApp()
         } catch {
             guard removeDataAnyway() else { return false }
         }
+        await releaseVoices()
         try removeData()
         return true
     }
@@ -73,7 +76,9 @@ struct Uninstaller {
             do {
                 guard try await uninstaller.run(
                     moveApp: { _ = try await NSWorkspace.shared.recycle([Bundle.main.bundleURL]) },
-                    removeDataAnyway: confirmOnlyData
+                    removeDataAnyway: confirmOnlyData,
+                    // Las guarda macOS, no la app: solo se le puede decir que ya no hacen falta.
+                    releaseVoices: Transcriber.releaseModels
                 ) else { return }
                 try uninstaller.scheduleFinalCleanup(afterExitOf: ProcessInfo.processInfo.processIdentifier)
                 UserDefaults.standard.removePersistentDomain(forName: AppServices.bundleID)

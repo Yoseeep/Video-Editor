@@ -1,0 +1,23 @@
+{
+  "lineLength": 42,
+  "cases": [
+    { "name": "fin de frase",
+      "words": [["Hola.", 0, 0.5], ["Hoy", 0.6, 0.8], ["vemos", 0.8, 1.2]],
+      "expected": [{ "lines": ["Hola."], "start": 0, "end": 0.5 }, { "lines": ["Hoy vemos"], "start": 0.6, "end": 1.2 }] },
+    { "name": "pausa larga",
+      "words": [["uno", 0, 0.5], ["dos", 1.2, 1.5]],
+      "expected": [{ "lines": ["uno"], "start": 0, "end": 0.5 }, { "lines": ["dos"], "start": 1.2, "end": 1.5 }] },
+    { "name": "pausa corta",
+      "words": [["uno", 0, 0.5], ["dos", 1.1, 1.5]],
+      "expected": [{ "lines": ["uno dos"], "start": 0, "end": 1.5 }] },
+    { "name": "seis segundos",
+      "words": [["uno", 0, 2], ["dos", 2, 4], ["tres", 4, 6], ["cuatro", 6, 8]],
+      "expected": [{ "lines": ["uno dos tres"], "start": 0, "end": 6 }, { "lines": ["cuatro"], "start": 6, "end": 8 }] },
+    { "name": "un número no acaba la frase",
+      "words": [["Son", 0, 0.3], ["3.5", 0.3, 0.8], ["metros.", 0.8, 1.2], ["¿Vale?", 1.3, 1.6], ["Sí", 1.7, 1.9]],
+      "expected": [{ "lines": ["Son 3.5 metros."], "start": 0, "end": 1.2 }, { "lines": ["¿Vale?"], "start": 1.3, "end": 1.6 }, { "lines": ["Sí"], "start": 1.7, "end": 1.9 }] },
+    { "name": "dos líneas parecidas",
+      "words": [["Hoy", 0, 0.2], ["vamos", 0.2, 0.5], ["a", 0.5, 0.6], ["ver", 0.6, 0.8], ["cómo", 0.8, 1], ["cortar", 1, 1.4], ["los", 1.4, 1.6], ["silencios", 1.6, 2.1], ["de", 2.1, 2.2], ["un", 2.2, 2.3], ["vídeo", 2.3, 2.8]],
+      "expected": [{ "lines": ["Hoy vamos a ver cómo cortar", "los silencios de un vídeo"], "start": 0, "end": 2.8 }] }
+  ]
+}

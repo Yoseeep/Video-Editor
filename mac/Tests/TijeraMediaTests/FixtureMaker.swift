@@ -3,10 +3,25 @@ import CryptoKit
 import Foundation
 import TijeraCore
 
+/// Los codificadores del Mac no dan abasto si todas las pruebas crean su vídeo a la vez, y macOS acaba cancelándolos.
+private actor Turns {
+    private var free = 4
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func take() async {
+        if free > 0 { free -= 1 } else { await withCheckedContinuation { waiting.append($0) } }
+    }
+
+    func give() {
+        if waiting.isEmpty { free += 1 } else { waiting.removeFirst().resume() }
+    }
+}
+
 /// Genera vídeos con sonido y silencio en posiciones conocidas, con precisión de 0,1 s.
 struct FixtureMaker {
     static let sampleRate = 48_000
     private static let step = 0.1
+    private static let turns = Turns()
 
     static func folder() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "tijera-media-\(UUID().uuidString)")
@@ -14,16 +29,37 @@ struct FixtureMaker {
         return url
     }
 
-    /// `silences: nil` crea un vídeo sin pista de audio. `secondTrack` añade otra pista con sus propios silencios.
+    /// `silences: nil` crea un vídeo sin pista de audio. La imagen es oscura, y clara a partir de `whiteFrom`. Con `whiteTop`, la mitad de arriba es siempre clara. `secondTrack` añade otra pista con sus propios silencios.
     static func video(duration: Double, silences: [TimeRange]? = [], secondTrack: [TimeRange]? = nil,
                       size: CGSize = CGSize(width: 160, height: 90), fps: Int = 10, audioOffset: Double = 0,
                       transform: CGAffineTransform = .identity, codec: AVVideoCodecType = .h264,
-                      beepAndFlashEvery interval: Int? = nil, secondTrackEnabled: Bool = true) async throws -> URL {
+                      beepAndFlashEvery interval: Int? = nil, secondTrackEnabled: Bool = true, hdr: Bool = false, whiteFrom: Double = .infinity, whiteTop: Bool = false) async throws -> URL {
+        await turns.take()
+        do {
+            let url = try await write(duration: duration, silences: silences, secondTrack: secondTrack, size: size, fps: fps, audioOffset: audioOffset,
+                                      transform: transform, codec: codec, beepAndFlashEvery: interval, secondTrackEnabled: secondTrackEnabled, hdr: hdr, whiteFrom: whiteFrom, whiteTop: whiteTop)
+            await turns.give()
+            return url
+        } catch {
+            await turns.give()
+            throw error
+        }
+    }
+
+    private static func write(duration: Double, silences: [TimeRange]?, secondTrack: [TimeRange]?, size: CGSize, fps: Int, audioOffset: Double,
+                              transform: CGAffineTransform, codec: AVVideoCodecType, beepAndFlashEvery interval: Int?,
+                              secondTrackEnabled: Bool, hdr: Bool, whiteFrom: Double, whiteTop: Bool) async throws -> URL {
         let url = try folder().appending(path: "video.mov")
         nonisolated(unsafe) let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        nonisolated(unsafe) let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: codec, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
-        ])
+        var settings: [String: Any] = [AVVideoCodecKey: hdr ? AVVideoCodecType.hevc : codec, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height]
+        if hdr {
+            settings[AVVideoColorPropertiesKey] = [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_2020, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_2100_HLG,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_2020,
+            ]
+            settings[AVVideoCompressionPropertiesKey] = [AVVideoProfileLevelKey: "HEVC_Main10_AutoLevel"]
+        }
+        nonisolated(unsafe) let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         video.transform = transform
         nonisolated(unsafe) let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -42,7 +78,7 @@ struct FixtureMaker {
         guard writer.startWriting() else { throw writer.error! }
         writer.startSession(atSourceTime: .zero)
 
-        nonisolated(unsafe) let black = try pixels(size, 40), white = try pixels(size, 235)
+        nonisolated(unsafe) let black = try pixels(size, 40, top: whiteTop ? 235 : 40), white = try pixels(size, 235)
         nonisolated(unsafe) let tone = try chunk(frequency: 440, amplitude: 0.25), beep = try chunk(frequency: 1_000, amplitude: 0.8)
         nonisolated(unsafe) let quiet = try chunk(frequency: 440, amplitude: 0)
         let steps = Int((duration / step).rounded()), framesPerStep = max(1, fps / 10)
@@ -54,7 +90,7 @@ struct FixtureMaker {
                 for index in 0..<steps {
                     for frame in 0..<framesPerStep {
                         try await ready(video, writer)
-                        adaptor.append(flashes(index) ? white : black, withPresentationTime: CMTime(value: CMTimeValue(index * framesPerStep + frame), timescale: CMTimeScale(framesPerStep * 10)))
+                        adaptor.append(flashes(index) || Double(index) * step >= whiteFrom - 0.01 ? white : black, withPresentationTime: CMTime(value: CMTimeValue(index * framesPerStep + frame), timescale: CMTimeScale(framesPerStep * 10)))
                     }
                 }
                 video.markAsFinished()
@@ -93,12 +129,13 @@ struct FixtureMaker {
         }
     }
 
-    private static func pixels(_ size: CGSize, _ value: Int32) throws -> CVPixelBuffer {
+    private static func pixels(_ size: CGSize, _ value: Int32, top: Int32? = nil) throws -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(nil, Int(size.width), Int(size.height), kCVPixelFormatType_32BGRA,
                             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
         CVPixelBufferLockBaseAddress(buffer!, [])
         memset(CVPixelBufferGetBaseAddress(buffer!)!, value, CVPixelBufferGetDataSize(buffer!))
+        if let top { memset(CVPixelBufferGetBaseAddress(buffer!)!, top, CVPixelBufferGetBytesPerRow(buffer!) * (Int(size.height) / 2)) }
         CVPixelBufferUnlockBaseAddress(buffer!, [])
         return buffer!
     }

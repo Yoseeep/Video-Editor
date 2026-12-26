@@ -1,7 +1,14 @@
+import AppKit
 import AVFoundation
 import Observation
 import TijeraCore
 import TijeraMedia
+
+/// Lo que se edita y se puede deshacer.
+struct Edit: Equatable {
+    var review: ReviewState
+    var captions: CaptionTrack?
+}
 
 /// Estado de una ventana: un vídeo, sus silencios y la vista previa.
 @MainActor @Observable
@@ -21,8 +28,11 @@ final class EditorModel {
     private(set) var envelope: LevelEnvelope?
     private(set) var sourceURL: URL?
     private(set) var isPlaying = false
+    private var hasItem = false
     /// Posición de la reproducción en el tiempo del vídeo original.
-    private(set) var position = 0.0
+    private(set) var position = 0.0 {
+        didSet { updateShownCaption() }
+    }
     private(set) var relocationFailed = false
     private(set) var isPreviewingJoin = false
     var selection: UUID?
@@ -38,15 +48,37 @@ final class EditorModel {
         didSet { if settings != oldValue, phase == .ready { redetect(); scheduleSave() } }
     }
 
+    // Subtítulos. Lo que hacen está en EditorModel+Captions.swift.
+    var captionPhase = CaptionPhase.idle
+    /// Código del idioma, como «es-ES».
+    var captionLanguage = "es-ES"
+    var captionLanguages: [String] = []
+    var captionExport = CaptionExport.burnedIn
+    var selectedCaption: UUID?
+    var showsCaptions = false
+    /// Si el color inteligente ha cambiado la letra que se ve ahora. `nil` si no hay ninguna a la vista.
+    var smartColorActs: Bool?
+    /// Lo que se está escribiendo en un subtítulo y aún no es un paso que se pueda deshacer.
+    var captionDraft: (id: UUID, text: String)?
+    /// Los subtítulos con los tiempos de lo que suena ahora en la vista previa.
+    private(set) var previewCaptions: [ShownCaption] = []
+    /// El que toca en la posición actual. Solo cambia al pasar de uno a otro, para no rehacer la lista en cada fotograma.
+    private(set) var shownCaption: ShownCaption?
+    /// Tamaño de la imagen tal como se ve, ya girada.
+    private(set) var videoSize = CGSize.zero
+
     let player = AVPlayer()
     /// Lo que marca el reloj: con los cortes puestos cuenta sobre el resultado, no sobre el original.
     var shownTime: (position: Double, total: Double) {
         if showsOriginal { return (position, review.duration) }
-        let map = CutMap(duration: review.duration, cuts: review.cuts)
+        let map = finalMap
         return (map.toOutput(position), map.outputDuration)
     }
-    var review: ReviewState { history.current }
-    var outputDuration: Double { CutMap(duration: review.duration, cuts: review.cuts).outputDuration }
+    var review: ReviewState { history.current.review }
+    var captions: CaptionTrack? { history.current.captions }
+    /// Los cortes aprobados, sean cuales sean los que se están viendo.
+    var finalMap: CutMap { CutMap(duration: review.duration, cuts: review.cuts) }
+    var outputDuration: Double { finalMap.outputDuration }
     var selectedSegment: Segment? { review.segments.first { $0.id == selection } }
 
     /// La ventana está libre y puede abrir otro vídeo sin perder nada.
@@ -64,16 +96,21 @@ final class EditorModel {
     private let store: ProjectStore
     private let openWork: OpenWork
     private let converterFolder: URL
-    private var history = History(ReviewState(duration: 0))
+    @ObservationIgnored private var lastStyleEdit: (part: PartialKeyPath<CaptionStyle>, result: Edit, time: ContinuousClock.Instant)?
+    private var history = History(Edit(review: ReviewState(duration: 0)))
     private var project: Project?
-    private var asset: AVURLAsset?
+    private(set) var asset: AVURLAsset?
     private var previewMap = CutMap(duration: 0, cuts: [])
     @ObservationIgnored private var openTask: Task<Void, Never>?
     @ObservationIgnored private var previewTask: Task<Void, Never>?
+    @ObservationIgnored var captionTask: Task<Void, Never>?
+    @ObservationIgnored let transcribe: Transcribe
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [Any] = []
 
-    init(store: ProjectStore, converterFolder: URL, openWork: OpenWork = OpenWork()) {
+    init(store: ProjectStore, converterFolder: URL, openWork: OpenWork = OpenWork(),
+         transcribe: @escaping Transcribe = { try await Transcriber.words(of: $0, language: $1, progress: $2) }) {
+        self.transcribe = transcribe
         self.store = store
         self.openWork = openWork
         self.converterFolder = converterFolder
@@ -99,7 +136,7 @@ final class EditorModel {
         guard phase != .ready else { return }
         project = nil
         sourceURL = nil
-        history = History(ReviewState(duration: 0))
+        history = History(Edit(review: ReviewState(duration: 0)))
         relocationFailed = false
         phase = .empty
     }
@@ -136,10 +173,18 @@ final class EditorModel {
     /// Recupera lo guardado aunque el vídeo no esté disponible.
     private func restore(_ project: Project, at url: URL) {
         openWork.add(self)
+        cancelCaptions()
+        captionPhase = .idle
+        captionDraft = nil
         self.project = project
         sourceURL = url
         if project.review.duration > 0 { settings = project.settings }
-        history = History(project.review)
+        restoreEdit(of: project)
+    }
+
+    private func restoreEdit(of project: Project) {
+        history = History(Edit(review: project.review, captions: project.captions))
+        if let language = project.captions?.language { captionLanguage = language }
     }
 
     private func open(project: Project, at url: URL) async {
@@ -187,6 +232,7 @@ final class EditorModel {
         guard !relocationFailed else { return }
         var current = project
         current.review = review
+        current.captions = captions
         current.settings = settings
         await open(project: current, at: url)
     }
@@ -195,6 +241,8 @@ final class EditorModel {
     func checkSource() {
         guard phase == .ready, let sourceURL, !FileManager.default.fileExists(atPath: sourceURL.path) else { return }
         player.pause()
+        cancelCaptions()
+        commitDraft()
         phase = .sourceMissing
     }
 
@@ -210,14 +258,19 @@ final class EditorModel {
                 Task { @MainActor in if case .analyzing = self?.phase { self?.phase = .analyzing(value) } }
             }
             try Task.checkCancellation()
+            if let track = try await asset.loadTracks(withMediaType: .video).first {
+                let (size, transform) = try await track.load(.naturalSize, .preferredTransform)
+                let seen = CGRect(origin: .zero, size: size).applying(transform)
+                videoSize = seen.size
+            }
             self.asset = asset
             self.envelope = envelope
             if project.review.duration > 0 {
                 settings = project.settings
-                history = History(project.review)
+                restoreEdit(of: project)
             } else {
                 settings.thresholdDB = envelope.map(SilenceDetector.suggestedThreshold) ?? settings.thresholdDB
-                history = History(ReviewState(duration: duration))
+                history = History(Edit(review: ReviewState(duration: duration)))
             }
             phase = .ready
             redetect()
@@ -265,23 +318,36 @@ final class EditorModel {
         if command == .showShortcuts { return true }
         guard phase == .ready else { return false }
         return switch command {
-        case .undo: history.canUndo
-        case .redo: history.canRedo
+        case .undo: isTyping || history.canUndo
+        case .redo: isTyping || history.canRedo
         case .cut: markedRange != nil || selectedSegment != nil
         case .keep, .previewJoin: markedRange == nil && selectedSegment != nil
         case .previous, .next: !review.segments.isEmpty
         case .cutAll: review.pendingCount > 0
         case .markRange: markedRange != nil
         case .export: outputDuration > 0
-        case .playPause: player.currentItem != nil
+        // `hasItem` avisa a las vistas; el reproductor por sí solo no lo hace.
+        case .playPause: hasItem || player.currentItem != nil
         case .markStart, .markEnd: true
         case .deselect: markedRange != nil || selectedSegment != nil
-        case .toggleOriginal, .showShortcuts: true
+        case .toggleOriginal, .showShortcuts, .toggleCaptions: true
+        case .splitCaption: splitTime != nil
+        case .showCaptions: captions != nil && canEditCaptions
+        case .mergeCaption: captionRange != nil && selectedCaption != captions?.captions.last?.id
+        case .deleteCaption: captionRange != nil
         }
     }
 
     func perform(_ command: AppCommand) {
         guard isEnabled(command) else { return }
+        // Mientras se escribe, deshacer es cosa del texto. Cualquier otra acción guarda antes lo escrito.
+        if isTyping {
+            if command == .undo || command == .redo {
+                NSApplication.shared.sendAction(Selector((command == .undo ? "undo:" : "redo:")), to: nil, from: nil)
+                return
+            }
+            commitDraft()
+        }
         switch command {
         case .playPause: togglePlayback()
         case .previous: moveSelection(by: -1)
@@ -299,6 +365,11 @@ final class EditorModel {
         case .redo: moveInHistory { $0.redo() }
         case .export: player.pause(); showsExport = true
         case .showShortcuts: showsShortcuts.toggle()
+        case .toggleCaptions: showsCaptions.toggle()
+        case .showCaptions: editCaptions { $0.style.isVisible.toggle() }
+        case .splitCaption: splitCaption()
+        case .mergeCaption: mergeCaption()
+        case .deleteCaption: deleteCaption()
         }
     }
 
@@ -356,15 +427,36 @@ final class EditorModel {
 
     private func change(_ edit: (inout ReviewState) -> Void) {
         let cuts = review.cuts
-        history.apply(edit)
+        history.apply { edit(&$0.review) }
         afterChange(from: cuts)
     }
 
+    /// Con `merging`, los cambios seguidos de lo mismo forman un solo paso.
+    func changeCaptions(merging part: PartialKeyPath<CaptionStyle>? = nil, _ edit: (inout CaptionTrack?) -> Void) {
+        let before = history.current
+        if let part, let last = lastStyleEdit, last.part == part, last.result == before, last.time.duration(to: .now) < .seconds(1) {
+            history.amend { edit(&$0.captions) }
+        } else {
+            history.apply { edit(&$0.captions) }
+        }
+        lastStyleEdit = part.flatMap { history.current == before ? nil : ($0, history.current, .now) }
+        refreshCaptions()
+        scheduleSave()
+    }
+
     /// Deshace o rehace y selecciona lo que ha cambiado, para que la siguiente tecla actúe sobre lo que se está viendo.
-    private func moveInHistory(_ move: (inout History<ReviewState>) -> Void) {
-        let before = review.segments
+    private func moveInHistory(_ move: (inout History<Edit>) -> Void) {
+        let before = review.segments, oldCaptions = captions
         move(&history)
         let after = review.segments
+        if captions != oldCaptions {
+            refreshCaptions()
+            if before == after {
+                scheduleSave()
+                selectChangedCaption(from: oldCaptions)
+                return
+            }
+        }
         let vanished = before.filter { old in !after.contains { $0.id == old.id } }
         let changed = after.first { new in before.contains { $0.id == new.id && $0 != new } }
             ?? after.first { new in !before.contains { $0.id == new.id } && vanished.contains { $0.range.overlaps(new.range) } }
@@ -386,7 +478,7 @@ final class EditorModel {
 
     private func redetect() {
         guard let envelope else { return }
-        history.amend { $0.replaceDetected(SilenceDetector.detect(in: envelope, settings: settings)) }
+        history.amend { $0.review.replaceDetected(SilenceDetector.detect(in: envelope, settings: settings)) }
         if selection != nil, selectedSegment == nil { selection = review.segments.first { $0.decision == .pending }?.id }
     }
 
@@ -427,6 +519,7 @@ final class EditorModel {
             let item = AVPlayerItem(asset: edited.composition)
             item.audioMix = edited.audioMix
             previewMap = map
+            refreshCaptions()
             isPreviewingJoin = join != nil
             var start = map.toOutput(position)
             if let join {
@@ -440,6 +533,17 @@ final class EditorModel {
         }
     }
 
+    private func refreshCaptions() {
+        previewCaptions = captions?.style.isVisible == true ? captions!.shown(in: previewMap) : []
+        updateShownCaption()
+    }
+
+    private func updateShownCaption() {
+        // Un redondeo no debe dejar fuera el principio exacto.
+        let caption = previewCaptions.caption(at: previewMap.toOutput(position) + 0.001)
+        if caption != shownCaption { shownCaption = caption }
+    }
+
     /// Espera a que la vista previa refleje los últimos cambios.
     func settle() async {
         await previewTask?.value
@@ -451,6 +555,10 @@ final class EditorModel {
                 guard let self, self.player.currentItem != nil, self.player.timeControlStatus != .paused else { return }
                 self.position = self.previewMap.toSource(time.seconds)
             }
+        })
+        observers.append(player.observe(\.currentItem) { [weak self] player, _ in
+            let hasItem = player.currentItem != nil
+            Task { @MainActor in self?.hasItem = hasItem }
         })
         observers.append(player.observe(\.timeControlStatus) { [weak self] player, _ in
             let playing = player.timeControlStatus != .paused
@@ -472,11 +580,13 @@ final class EditorModel {
         L("export.filename", sourceURL?.deletingPathExtension().lastPathComponent ?? "video") + ".mp4"
     }
 
-    func export(to destination: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
+    func export(to destination: URL, replacesCaptionFile: Bool = false, progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let asset, let sourceURL else { throw MediaError.sourceMissing }
         checkSource()
         guard phase == .ready else { throw MediaError.sourceMissing }
-        try await Exporter.export(asset, source: sourceURL, map: CutMap(duration: review.duration, cuts: review.cuts), to: destination, progress: progress)
+        commitDraft()
+        try await Exporter.export(asset, source: sourceURL, map: finalMap, to: destination, captions: captionOutput,
+                                  replacesCaptionFile: replacesCaptionFile, progress: progress)
     }
 
     func close() async {
@@ -489,10 +599,12 @@ final class EditorModel {
     /// Para lo que esté en marcha, incluido el conversor, y guarda. Al salir de la app no hay tiempo para esperar.
     func stop() {
         openTask?.cancel()
+        cancelCaptions()
         saveNow()
     }
 
     func saveNow() {
+        commitDraft()
         saveTask?.cancel()
         save()
     }
@@ -508,9 +620,10 @@ final class EditorModel {
     /// Sin cambios no se escribe nada, salvo al abrir, que apunta la fecha.
     private func save(always: Bool = false) {
         guard review.duration > 0, var project else { return }
-        guard always || project.settings != settings || project.review != review else { return }
+        guard always || project.settings != settings || project.review != review || project.captions != captions else { return }
         project.settings = settings
         project.review = review
+        project.captions = captions
         project.updatedAt = Date()
         self.project = project
         try? store.save(project)
@@ -528,6 +641,12 @@ func describe(_ error: any Error) -> String {
     case .unreadable(let detail): L("error.unreadable", detail)
     case .conversionFailed(let detail): L("error.conversion", detail)
     case .exportFailed(let detail): L("error.export", detail)
+    case .noAudio: L("error.noAudio")
+    case .languageUnavailable: L("error.language")
+    case .modelDownloadFailed: L("error.model")
+    case .transcriptionFailed(let detail): L("error.transcription", detail)
+    case .captionFileExists: L("error.captionFileExists")
+    case .captionFileFailed: L("error.captionFile")
     case nil: error.localizedDescription
     }
 }

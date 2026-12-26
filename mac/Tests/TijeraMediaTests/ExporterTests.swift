@@ -206,3 +206,109 @@ private func flashesAndBeeps(_ asset: AVAsset) async throws -> (flashes: [Double
         #expect(TrackSelection.choose([(1, false), (2, false)], groups: []) == [1])
     }
 }
+
+@Suite struct BurnInTests {
+    private let text = "Hoy vamos a ver cómo cortar los silencios"
+
+    /// Exporta 10 s sin el tramo 4–6, con un subtítulo de 3 a 5 s en el resultado.
+    private func export(_ source: URL, burnsIn: Bool = true, writesFile: Bool = false, to output: URL? = nil, replaces: Bool = false) async throws -> URL {
+        let target = try output ?? FixtureMaker.folder().appending(path: "salida.mp4")
+        let captions = CaptionOutput(captions: [ShownCaption(id: UUID(), text: text, range: r(3, 5))], style: CaptionStyle(), burnsIn: burnsIn, writesFile: writesFile)
+        try await Exporter.export(AVURLAsset(url: source), source: source, map: CutMap(duration: 10, cuts: [r(4, 6)]), to: target,
+                                  captions: captions, replacesCaptionFile: replaces) { _ in }
+        return target
+    }
+
+    /// Cuántos píxeles muy claros hay en la mitad de arriba y en la de abajo de la imagen que se ve.
+    private func bright(_ url: URL, at time: Double) async throws -> (top: Int, bottom: Int) {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let image = try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image
+        var data = [UInt8](repeating: 0, count: image.width * image.height)
+        let context = try #require(CGContext(data: &data, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
+                                             space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let half = data.count / 2
+        return (data[..<half].count { $0 > 110 }, data[half...].count { $0 > 110 })
+    }
+
+    private let size = CGSize(width: 640, height: 360)
+
+    @Test func burnedTextAppearsOnTime() async throws {
+        let output = try await export(try await FixtureMaker.video(duration: 10, size: size))
+        #expect(try await bright(output, at: 2.85).bottom == 0)
+        #expect(try await bright(output, at: 3.05).bottom > 100)
+        #expect(try await bright(output, at: 4.85).bottom > 100)
+        #expect(try await bright(output, at: 4.85).top == 0)
+        #expect(try await bright(output, at: 5.15).bottom == 0)
+        let asset = AVURLAsset(url: output)
+        #expect(abs(try await asset.load(.duration).seconds - 8) < 0.11)
+        let track = try await videoTrack(asset)
+        #expect(try await track.load(.naturalSize) == size)
+        #expect(abs(try await track.load(.nominalFrameRate) - 10) < 0.2)
+        #expect(try await !asset.loadTracks(withMediaType: .audio).isEmpty)
+    }
+
+    /// El vídeo se aclara a los 5 s, con el mismo subtítulo en pantalla.
+    @Test(arguments: [false, true]) func smartColourFollowsTheVideo(_ hasBox: Bool) async throws {
+        let source = try await FixtureMaker.video(duration: 10, size: size, whiteFrom: 5), output = try FixtureMaker.folder().appending(path: "salida.mp4")
+        var style = CaptionStyle(hasBackground: hasBox)
+        style.adaptsColor = true
+        let captions = [ShownCaption(id: UUID(), text: text, range: r(2, 8))]
+        try await Exporter.export(AVURLAsset(url: source), source: source, map: CutMap(duration: 10, cuts: []), to: output,
+                                  captions: CaptionOutput(captions: captions, style: style, burnsIn: true, writesFile: false)) { _ in }
+        let half = Int(size.width * size.height) / 2
+        for time in [2.05, 4.5] { #expect(try await bright(output, at: time).bottom > 100) }
+        // Letra oscura sobre claro: solo una parte de la mitad de abajo deja de ser clara.
+        for time in [5.5, 7.5] {
+            let dark = half - (try await bright(output, at: time).bottom)
+            #expect(dark > 100 && dark < half / 8, "\(time) \(dark)")
+        }
+    }
+
+    @Test func rotatedVideoKeepsTextUpright() async throws {
+        let output = try await export(try await FixtureMaker.video(duration: 10, size: size, transform: CGAffineTransform(rotationAngle: .pi / 2)))
+        let shown = try await bright(output, at: 4)
+        #expect(shown.bottom > 100 && shown.top == 0)
+        let track = try await videoTrack(AVURLAsset(url: output))
+        let (natural, transform) = try await track.load(.naturalSize, .preferredTransform)
+        let seen = CGRect(origin: .zero, size: natural).applying(transform)
+        #expect(seen.height > seen.width)
+    }
+
+    @Test func hdrStaysHDR() async throws {
+        let source = try await FixtureMaker.video(duration: 10, size: size, hdr: true)
+        try #require(try await videoTrack(AVURLAsset(url: source)).load(.mediaCharacteristics).contains(.containsHDRVideo))
+        let output = try await export(source)
+        #expect(try await videoTrack(AVURLAsset(url: output)).load(.mediaCharacteristics).contains(.containsHDRVideo))
+    }
+
+    @Test func writesTheCaptionFileNextToTheVideo() async throws {
+        let output = try await export(try await FixtureMaker.video(duration: 10), burnsIn: false, writesFile: true)
+        let file = Exporter.captionFile(for: output)
+        #expect(file.lastPathComponent == "salida.srt")
+        #expect(try String(contentsOf: file, encoding: .utf8) == "1\n00:00:03,000 --> 00:00:05,000\n\(text)\n\n")
+        #expect(try await bright(output, at: 4).bottom == 0)
+    }
+
+    @Test func neverReplacesACaptionFileSilently() async throws {
+        let source = try await FixtureMaker.video(duration: 10)
+        let target = try FixtureMaker.folder().appending(path: "salida.mp4"), file = Exporter.captionFile(for: target)
+        try Data("mío".utf8).write(to: file)
+        await #expect(throws: MediaError.captionFileExists) { try await export(source, writesFile: true, to: target) }
+        #expect(try Data(contentsOf: file) == Data("mío".utf8) && !FileManager.default.fileExists(atPath: target.path))
+        _ = try await export(source, writesFile: true, to: target, replaces: true)
+        #expect(try String(contentsOf: file, encoding: .utf8).contains(text))
+    }
+
+    @Test func cancellingLeavesNoFiles() async throws {
+        let source = try await FixtureMaker.video(duration: 10, size: size)
+        let folder = try FixtureMaker.folder()
+        let task = Task { try await export(source, writesFile: true, to: folder.appending(path: "salida.mp4")) }
+        task.cancel()
+        await #expect(throws: (any Error).self) { try await task.value }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+}
