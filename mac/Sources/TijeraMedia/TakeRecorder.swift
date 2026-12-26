@@ -13,7 +13,8 @@ public protocol Microphone: Sendable {
 public final class SystemMicrophone: Microphone {
     // `AVAudioEngine` admite que se use desde varios hilos.
     private nonisolated(unsafe) let engine = AVAudioEngine()
-    private let observer = Mutex<(any NSObjectProtocol)?>(nil)
+    /// Solo se toca al empezar y al parar, que nunca coinciden.
+    private nonisolated(unsafe) var observer: (any NSObjectProtocol)?
 
     public init() {}
 
@@ -32,8 +33,7 @@ public final class SystemMicrophone: Microphone {
             receive(buffer, AVAudioTime.seconds(forHostTime: time.hostTime) - delay)
         }
         // macOS para el motor si se desconecta el micrófono o se elige otro.
-        let token = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { _ in onLost() }
-        observer.withLock { $0 = token }
+        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { _ in onLost() }
         do {
             try engine.start()
         } catch {
@@ -43,10 +43,8 @@ public final class SystemMicrophone: Microphone {
     }
 
     public func stop() {
-        observer.withLock { token in
-            if let token { NotificationCenter.default.removeObserver(token) }
-            token = nil
-        }
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
     }
