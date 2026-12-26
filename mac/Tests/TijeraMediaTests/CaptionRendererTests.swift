@@ -86,7 +86,7 @@ import TijeraCore
                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 160, height: 45))
-        let sample = try #require(VideoSample(try #require(context.makeImage())))
+        let image = try #require(context.makeImage()), sample = try #require(VideoSample(image))
         #expect(try #require(sample.color(in: CGRect(x: 0.2, y: 0.05, width: 0.6, height: 0.1))).luminance > 0.95)
         #expect(try #require(sample.color(in: CGRect(x: 0.2, y: 0.85, width: 0.6, height: 0.1))).luminance < 0.05)
         var style = CaptionStyle(hasBackground: false)
