@@ -332,7 +332,9 @@ final class EditorModel {
     }
 
     private func updateEnvelope() {
-        let voices = audio?.tracks.compactMap { track in if case .voice = track.id { trackEnvelopes[track.id] } else { nil } } ?? []
+        let voices: [LevelEnvelope] = (audio?.tracks ?? []).compactMap { track in
+            if case .voice = track.id { trackEnvelopes[track.id] } else { nil }
+        }
         envelope = voices.isEmpty ? mixedEnvelope : voices.dropFirst().reduce(voices[0]) { $0.loudest($1) }
     }
 

@@ -38,7 +38,7 @@ enum Sounds {
     }
 
     /// Todo lo que suena en un vídeo, en mono y desde el segundo cero.
-    static func heard(in asset: AVAsset, mix: AVAudioMix? = nil) async throws -> [Float] {
+    nonisolated(nonsending) static func heard(in asset: AVAsset, mix: AVAudioMix? = nil) async throws -> [Float] {
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderAudioMixOutput(audioTracks: try await asset.loadTracks(withMediaType: .audio), audioSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 32,
