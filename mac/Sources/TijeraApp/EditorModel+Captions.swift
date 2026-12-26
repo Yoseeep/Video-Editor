@@ -57,7 +57,9 @@ extension EditorModel {
     }
 
     private func words(in asset: AVAsset, _ language: String) async throws -> [Word] {
-        try await transcribe(asset, Locale(identifier: language)) { [weak self] step in
+        // Un vídeo abierto se puede leer desde varios hilos.
+        nonisolated(unsafe) let asset = asset
+        return try await transcribe(asset, Locale(identifier: language)) { [weak self] step in
             Task { @MainActor in if case .working = self?.captionPhase { self?.captionPhase = .working(step) } }
         }
     }
