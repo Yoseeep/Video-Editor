@@ -45,6 +45,14 @@ enum Sounds {
             AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false])
         output.audioMix = mix
         reader.add(output)
+        // Leer bloquea el hilo: varias pruebas a la vez agotarían los de Swift y ninguna terminaría.
+        nonisolated(unsafe) let (source, sounds) = (reader, output)
+        return try await withCheckedThrowingContinuation { done in
+            DispatchQueue(label: "tijera.pruebas.sonido").async { done.resume(with: Result { try samples(source, sounds) }) }
+        }
+    }
+
+    private static func samples(_ reader: AVAssetReader, _ output: AVAssetReaderOutput) throws -> [Float] {
         reader.startReading()
         var samples: [Float] = []
         while let sample = output.copyNextSampleBuffer() {
