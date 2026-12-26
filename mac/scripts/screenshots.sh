@@ -142,6 +142,8 @@ SWIFT
   control pulsar AXPopUpButton - ; sleep 1; key 'key code 125'; key 'key code 125'; key 'key code 36'; shot "$language-10-exportar"
   key 'key code 36'; sleep 2
   for try in 1 2 3 4; do key 'key code 36'; sleep 4; ls "$RUNNER_TEMP"/voz/*.srt 2>/dev/null | grep -q "Con voz $language" && break; done
+  # Con los subtítulos en la imagen, un Mac de GitHub muy cargado puede tardar más de un minuto.
+  for try in $(seq 1 30); do ls "$RUNNER_TEMP"/voz/*.srt 2>/dev/null | grep -q "Con voz $language" && break; sleep 3; done
   sleep 3; shot "$language-11-exportado"
   srt=$(ls "$RUNNER_TEMP"/voz/*.srt 2>/dev/null | grep "Con voz $language")
   [ -n "$srt" ] && { echo "== $srt"; cat "$srt"; }
