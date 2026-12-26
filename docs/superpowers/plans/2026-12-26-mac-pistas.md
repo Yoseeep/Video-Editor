@@ -89,7 +89,7 @@ public enum VoiceSeparator {
 
 Lee por trozos con `AVAssetReader`, pasa por `AUSoundIsolation` (voz de alta calidad, mezcla 100 %) en modo offline y resta para obtener el fondo. El retardo se lee de la unidad en cada uso. Mono sigue mono; dos o más canales salen en estéreo. Si la pista de sonido empieza más tarde que el vídeo, el archivo empieza con ese silencio. Se escribe con nombre provisional y se renombra al final. Usa su propia cola, como `AudioAnalyzer`.
 
-- [ ] **Step 1:** Escribir las pruebas, con voz de `say` y ruido 12 dB por debajo.
+- [x] **Step 1:** Escribir las pruebas, con voz de `say` y ruido 12 dB por debajo.
 
 ```swift
 @Test(arguments: [1, 2]) func removesNoiseFromPauses(channels: Int)  // al menos 15 dB menos en las pausas
@@ -101,8 +101,8 @@ Lee por trozos con `AVAssetReader`, pasa por `AUSoundIsolation` (voz de alta cal
 @Test func measuresOneTrackAlone()        // AudioAnalyzer con dos pistas
 ```
 
-- [ ] **Step 2:** Ejecutar `VoiceSeparatorTests`. Falla: no existe. **Step 3:** Implementar. **Step 4:** Pasan.
-- [ ] **Step 5:** Commit: `Separar la voz del fondo`.
+- [x] **Step 2:** Ejecutar `VoiceSeparatorTests`. Falla: no existe. **Step 3:** Implementar. **Step 4:** Pasan.
+- [x] **Step 5:** Commit: `Separar la voz del fondo`.
 
 ### Task 2: Las ediciones de sonido como datos
 
@@ -141,7 +141,7 @@ public func fit(length: Double, in range: TimeRange) -> TakeFit   // tolerancia 
 // ProjectStore.sweep(): borra también voz-*, fondo-* y toma-* que el trabajo no nombre
 ```
 
-- [ ] **Step 1:** Escribir las pruebas.
+- [x] **Step 1:** Escribir las pruebas.
 
 ```swift
 @Test func erasingMergesNeighbours();  @Test func restoringPartOfAnErasedStretch()
@@ -154,8 +154,8 @@ public func fit(length: Double, in range: TimeRange) -> TakeFit   // tolerancia 
 @Test func oldProjectsOpenWithoutAudio();  @Test func sweepRemovesOnlyUnusedAudio()
 ```
 
-- [ ] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan.
-- [ ] **Step 5:** Commit: `Guardar las ediciones de cada pista de sonido`.
+- [x] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan.
+- [x] **Step 5:** Commit: `Guardar las ediciones de cada pista de sonido`.
 
 ### Task 3: Oírlas y exportarlas
 
@@ -171,7 +171,7 @@ Exporter.export(..., audio: AudioEdit?, sources: AudioSources?, ...)
 
 Todos los cambios de volumen, los bordes de tramos borrados y las tomas llevan fundidos de 5 ms. `audio: nil` da exactamente lo de hoy. Si falta un archivo de voz o fondo, `build` lanza `.sourceMissing` y la tarea 4 lo rehace.
 
-- [ ] **Step 1:** Escribir las pruebas; miden el nivel del archivo exportado, con un tono distinto por pista.
+- [x] **Step 1:** Escribir las pruebas; miden el nivel del archivo exportado, con un tono distinto por pista.
 
 ```swift
 @Test func erasingSilencesOnlyThatTrack()     // la otra igual, misma duración
@@ -183,8 +183,8 @@ Todos los cambios de volumen, los bordes de tramos borrados y las tomas llevan f
 @Test func twoTracksInTheFileMixAsBefore()
 ```
 
-- [ ] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan estas y todas las de `ExporterTests`.
-- [ ] **Step 5:** Commit: `Reproducir y exportar las pistas editadas`.
+- [x] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan estas y todas las de `ExporterTests`.
+- [x] **Step 5:** Commit: `Reproducir y exportar las pistas editadas`.
 
 ### Task 4: Las pistas en la ventana
 
@@ -208,7 +208,7 @@ Comandos nuevos: `separate` V, `nextTrack` T, `soloTrack` A, `muteTrack` X, `era
 - Con más de una pista, la línea de tiempo crece sin tapar el vídeo; en una ventana de 860 × 600 caben dos y las demás se desplazan.
 - Si faltan los archivos de voz y fondo al abrir, se rehacen solos con aviso.
 
-- [ ] **Step 1:** Escribir las pruebas, con una separación simulada.
+- [x] **Step 1:** Escribir las pruebas, con una separación simulada.
 
 ```swift
 @Test func separatingKeepsDecisions();  @Test func silencesAreMeasuredInTheVoice()
@@ -219,9 +219,9 @@ Comandos nuevos: `separate` V, `nextTrack` T, `soloTrack` A, `muteTrack` X, `era
 @Test func clickingALaneSelectsItsTrack();  @Test func deleteKeyWhileTypingDoesNotErase()
 ```
 
-- [ ] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan, y `AppCommandTests` confirma atajos únicos y ambos idiomas.
-- [ ] **Step 5:** Commit: `Editar cada pista de sonido viendo el vídeo`.
-- [ ] **Step 6:** Entregar esta versión a Jose Manuel para que oiga la separación con un vídeo suyo, y seguir sin esperar. Si no le convence, solo cambia `VoiceSeparator.swift`; el candidato siguiente está en el diseño.
+- [x] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan, y `AppCommandTests` confirma atajos únicos y ambos idiomas.
+- [x] **Step 5:** Commit: `Editar cada pista de sonido viendo el vídeo`.
+- [x] **Step 6:** Entregar esta versión a Jose Manuel para que oiga la separación con un vídeo suyo, y seguir sin esperar. Si no le convence, solo cambia `VoiceSeparator.swift`; el candidato siguiente está en el diseño.
 
 ### Task 5: Grabar una toma
 
@@ -243,7 +243,7 @@ public func matchingGain(take: Float, voice: Float) -> Double   // iguala RMS; l
 
 `bundle.sh` añade `NSMicrophoneUsageDescription`, traducida en ambos idiomas, y firma con `com.apple.security.device.audio-input`: sin ese permiso, el modo protegido con que se firma la app deja el micrófono en silencio.
 
-- [ ] **Step 1:** Escribir las pruebas con un micrófono simulado.
+- [x] **Step 1:** Escribir las pruebas con un micrófono simulado.
 
 ```swift
 @Test(arguments: [16_000, 44_100, 48_000]) func takeKeepsItsSpeedAndPlace(rate: Double)  // pitido a 0,5 s de la marca: cae a 0,5 ±0,01
@@ -251,8 +251,8 @@ public func matchingGain(take: Float, voice: Float) -> Double   // iguala RMS; l
 @Test func unpluggingTheMicrophoneIsExplained();  @Test func gainIsLimited()
 ```
 
-- [ ] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan; `codesign -d --entitlements -` muestra el permiso en la app construida.
-- [ ] **Step 5:** Commit: `Grabar una corrección con el micrófono`.
+- [x] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan; `codesign -d --entitlements -` muestra el permiso en la app construida.
+- [x] **Step 5:** Commit: `Grabar una corrección con el micrófono`.
 
 ### Task 6: Regrabar en su sitio
 
@@ -274,7 +274,7 @@ Comando nuevo: `record` R, activo con un tramo marcado en una pista.
 - Al aceptar, si hay subtítulos en ese tramo, ofrece «Actualizar los subtítulos de este tramo». Se deshace en el mismo paso que la toma.
 - Sin permiso: «Tijera no puede usar el micrófono.» y botón «Abrir Ajustes».
 
-- [ ] **Step 1:** Escribir las pruebas con micrófono y transcripción simulados.
+- [x] **Step 1:** Escribir las pruebas con micrófono y transcripción simulados.
 
 ```swift
 @Test func acceptedTakeReplacesTheVoice();  @Test func discardingLeavesEverythingAsItWas()
@@ -284,17 +284,17 @@ Comando nuevo: `record` R, activo con un tramo marcado en una pista.
 @Test func captionsOfTheTakeAreReplaced();  @Test func undoRemovesTakeAndItsCaptions()
 ```
 
-- [ ] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan.
-- [ ] **Step 5:** Commit: `Regrabar una palabra en su sitio`.
+- [x] **Step 2:** Falla. **Step 3:** Implementar. **Step 4:** Pasan.
+- [x] **Step 5:** Commit: `Regrabar una palabra en su sitio`.
 
 ### Task 7: Recorrido completo, desinstalar y probar en el Mac
 
 **Files:** Modify: `Uninstaller.swift`, `mac/scripts/screenshots.sh`, `mac.yml`, `docs/instalar.md`, `README.md`. Test: `UninstallerTests.swift`
 
-- [ ] **Step 1:** Prueba `forgetsTheMicrophonePermission`: `run` llama a una función inyectada `resetPermissions` antes de mover la app, y si falla sigue adelante. Falla.
-- [ ] **Step 2:** Implementarla con `tccutil reset Microphone <id>`, que solo funciona mientras macOS aún conoce la app.
-- [ ] **Step 3:** Ampliar `screenshots.sh`, en ambos idiomas: vídeo con voz y ruido, separar, bajar el fondo, borrar un tramo, escuchar solo, exportar, medir que el ruido ha bajado y desinstalar sin restos. Revisar las capturas una a una, en claro y oscuro.
-- [ ] **Step 4:** Pasan todas las suites. **Step 5:** Commit: `Comprobar las pistas de principio a fin`.
+- [x] **Step 1:** Prueba `forgetsTheMicrophonePermission`: `run` llama a una función inyectada `resetPermissions` antes de mover la app, y si falla sigue adelante. Falla.
+- [x] **Step 2:** Implementarla con `tccutil reset Microphone <id>`, que solo funciona mientras macOS aún conoce la app.
+- [x] **Step 3:** Ampliar `screenshots.sh`, en ambos idiomas: vídeo con voz y ruido, separar, bajar el fondo, borrar un tramo, escuchar solo, exportar, medir que el ruido ha bajado y desinstalar sin restos. Revisar las capturas una a una, en claro y oscuro.
+- [x] **Step 4:** Pasan todas las suites. **Step 5:** Commit: `Comprobar las pistas de principio a fin`.
 - [ ] **Step 6:** Prueba en el Mac de Jose Manuel, lo que no se puede medir en los Mac de GitHub: ruido y murmullos reales, que el volumen se oiga al momento, y regrabar una palabra con su micrófono y con auriculares.
 
 ## Al terminar

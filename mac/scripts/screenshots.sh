@@ -158,7 +158,12 @@ SWIFT
   # Regrabar. Los Mac de GitHub pueden no tener micrófono: entonces se ve el aviso.
   key 'keystroke "t"'; key 'keystroke "r"'; shot "$language-15-regrabar" 1
   key 'tell process "UserNotificationCenter" to click button "Allow" of window 1'; shot "$language-16-cuenta" 1
-  sleep 3; shot "$language-17-grabando" 1; key 'keystroke "r"'; shot "$language-18-revisar" 2
+  sleep 3; shot "$language-17-grabando" 1; # Lo que sigue, con la ventana más pequeña posible: tiene que caber todo.
+  key 'tell process "Tijera" to set size of window 1 to {860, 640}'
+  key 'keystroke "r"'; shot "$language-18-revisar" 2
+  key 'key code 36'; sleep 1; key 'keystroke "i"'; shot "$language-19-con-toma" 1
+  ls ~/Library/Application\ Support/$id/Trabajos/*/toma-*.m4a || { echo "No se ha guardado la toma"; failed=1; }
+  key 'tell process "Tijera" to set size of window 1 to {1280, 860}'
   key 'key code 53'
   control mirar AXButton "$solo" >/dev/null || { echo "No se ha separado la voz"; failed=1; }
   ls -l ~/Library/Application\ Support/$id/Trabajos/*/*.m4a || { echo "No están los archivos de la voz"; failed=1; }

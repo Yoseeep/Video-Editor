@@ -8,26 +8,16 @@ struct SegmentBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                status
-                if model.isEnabled(.deselect) {
-                    Button { model.perform(.deselect) } label: { HStack(spacing: 5) { Image(systemName: "xmark"); KeyCap(AppCommand.deselect.keyLabel) } }
-                        .accessibilityLabel(AppCommand.deselect.title)
-                        .help("\(AppCommand.deselect.title) (\(AppCommand.deselect.keyLabel))")
-                        .fixedSize()
+            // Con una toma en el tramo hay más botones de los que caben en una ventana pequeña.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    selected
+                    Spacer(minLength: 12)
+                    actions
                 }
-                Spacer(minLength: 12)
-                if model.markedRange != nil {
-                    if model.currentTrack != nil {
-                        CommandButton(command: .eraseInTrack, model: model, title: model.isMarkErased ? L("track.restore") : model.showsTracks ? nil : L("track.erase.single"))
-                    }
-                    if model.isEnabled(.removeTake) { CommandButton(command: .removeTake, model: model) }
-                    if model.currentTrack != nil { CommandButton(command: .record, model: model) }
-                    CommandButton(command: .markRange, model: model, tint: .red)
-                } else {
-                    CommandButton(command: .previewJoin, model: model)
-                    CommandButton(command: .cut, model: model, tint: .red)
-                    CommandButton(command: .keep, model: model, tint: .green)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) { selected }
+                    HStack(spacing: 10) { actions }
                 }
             }
             HStack(spacing: 10) {
@@ -43,6 +33,31 @@ struct SegmentBar: View {
                 CommandButton(command: .export, model: model)
                     .buttonStyle(.borderedProminent)
             }
+        }
+    }
+
+    @ViewBuilder private var selected: some View {
+        status
+        if model.isEnabled(.deselect) {
+            Button { model.perform(.deselect) } label: { HStack(spacing: 5) { Image(systemName: "xmark"); KeyCap(AppCommand.deselect.keyLabel) } }
+                .accessibilityLabel(AppCommand.deselect.title)
+                .help("\(AppCommand.deselect.title) (\(AppCommand.deselect.keyLabel))")
+                .fixedSize()
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if model.markedRange != nil {
+            if model.currentTrack != nil {
+                CommandButton(command: .eraseInTrack, model: model, title: model.isMarkErased ? L("track.restore") : model.showsTracks ? nil : L("track.erase.single"))
+                if model.isEnabled(.removeTake) { CommandButton(command: .removeTake, model: model) }
+                CommandButton(command: .record, model: model)
+            }
+            CommandButton(command: .markRange, model: model, tint: .red)
+        } else {
+            CommandButton(command: .previewJoin, model: model)
+            CommandButton(command: .cut, model: model, tint: .red)
+            CommandButton(command: .keep, model: model, tint: .green)
         }
     }
 
