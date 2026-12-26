@@ -15,6 +15,9 @@ jobs:
           d="$RUNNER_TEMP/s"; mkdir -p "$d"
           for i in 1 2; do curl -sL "https://huggingface.co/datasets/Narsil/asr_dummy/resolve/main/$i.flac" -o "$d/$i.flac"; done
           afconvert -f WAVE -d LEF32@48000 -c 1 "$d/1.flac" "$d/real-seca.wav"
-          say -v Mónica -o "$d/sintetica-seca.wav" --data-format=LEF32@48000 "Hola, hoy vamos a ver cómo se quita el ruido de un vídeo. [[slnc 900]] Por la tarde fuimos al mercado y compramos pan, y luego volvimos a casa."
+          say -v Mónica -o "$d/monica-seca.wav" --data-format=LEF32@48000 "Hola, hoy vamos a ver cómo se quita el ruido de un vídeo. [[slnc 900]] Por la tarde fuimos al mercado y compramos pan, y luego volvimos a casa."
+          say -v '?' | grep es_
+          say -v "$(say -v '?' | grep es_ | grep -iE 'jorge|eddy|reed|rocko|juan|diego' | head -1 | sed -E 's/ +es_.*//')" -o "$d/jorge-seca.wav" --data-format=LEF32@48000 "En este vídeo os enseño a escribir más rápido. [[slnc 700]] Primero abrimos el editor, después pulsamos la tecla y guardamos el archivo."
+          n=0; for k in 1-137-A 1-62594-A 2-118459-A; do curl -sL "https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/$k-32.wav" -o "$d/k.wav"; afconvert -f WAVE -d LEF32@48000 -c 1 "$d/k.wav" "$d/teclas$n.wav"; n=$((n+1)); done
           swiftc -O -swift-version 5 spikes/background-voice/main.swift -o "$d/run" && "$d/run" "$d"
-          cd "$d"; for f in real-*.wav sintetica-*.wav; do case $f in *seca*) continue;; esac; afconvert -f flac -d flac "$f" "${f%.wav}.flac"; echo "SONIDO ${f%.wav} $(base64 -i "${f%.wav}.flac" | tr -d '\n' | fold -w 60000 | tr '\n' ' ')" | tr ' ' '\n' | sed 's/^/S:/'; done
+          cd "$d"; for f in real-*.wav monica-*.wav jorge-*.wav; do case $f in *seca*) continue;; esac; afconvert -f flac -d flac "$f" "${f%.wav}.flac"; echo "SONIDO ${f%.wav} $(base64 -i "${f%.wav}.flac" | tr -d '\n' | fold -w 60000 | tr '\n' ' ')" | tr ' ' '\n' | sed 's/^/S:/'; done

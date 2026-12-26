@@ -56,19 +56,16 @@ func room(_ x: [Float], time: Double, below: Float) -> [Float] {
     return vDSP.add(x, Array(wet.prefix(x.count)) + [Float](repeating: 0, count: max(0, x.count - wet.count)))
 }
 
-for name in ["real", "sintetica"] {
-    let pause = [Float](repeating: 0, count: 72_000)
-    let dry = scaled(Array(([Float](repeating: 0, count: 24_000) + (try read(name + "-seca.wav")) + pause).prefix(576_000)), to: -24)
-    let voice = room(dry, time: 0.4, below: 6)
+// Teclas de verdad (ESC-50) sobre un ruido de sala muy bajo.
+for (index, name) in ["real", "monica", "jorge"].enumerated() {
+    let pause = [Float](repeating: 0, count: 96_000)
+    let dry = scaled(Array(([Float](repeating: 0, count: 24_000) + (try read(name + "-seca.wav")) + pause).prefix(528_000)), to: -24)
+    let voice = room(dry, time: [0.3, 0.35, 0.5][index], below: [12, 9, 7][index])
+    let keys = try read("teclas\(index).wav")
     var last: Float = 0
-    var air = scaled(dry.map { _ in last = 0.95 * last + Float.random(in: -1...1); return last }, to: -52)
-    // Un zumbido y golpes, que deben seguir en el fondo.
-    for i in air.indices { air[i] += 0.002 * sin(2 * .pi * 120 * Float(i) / 48_000) }
-    for start in stride(from: 40_000, to: air.count - 6_000, by: 60_000) {
-        for i in 0..<5_000 { air[start + i] += 0.05 * exp(-Float(i) / 900) * (sin(Float(i) * 0.04) + Float.random(in: -0.5...0.5)) }
-    }
-    let mix = vDSP.add(voice, air), first = try isolate(mix), rest = vDSP.subtract(mix, first), second = try isolate(rest)
-    let plain = try isolate(mix, kAUSoundIsolationSoundType_Voice)
-    print(name, "mezcla", level(mix), "voz", level(first), "fondo", level(rest), "fondo real", level(air), "segunda pasada", level(second), "tipo Voice", level(vDSP.subtract(mix, plain)))
-    for (x, part) in [(voice, "voz"), (air, "aire"), (first, "aislada"), (second, "segunda"), (plain, "simple")] { try dump(x, "\(name)-\(part)") }
+    let air = scaled(dry.map { _ in last = 0.95 * last + Float.random(in: -1...1); return last }, to: -62)
+    let sounds = vDSP.add(air, scaled((0..<dry.count).map { keys[$0 % keys.count] }, to: [-42, -38, -46][index]))
+    let mix = vDSP.add(voice, sounds), first = try isolate(mix)
+    print(name, "mezcla", level(mix), "voz", level(first), "fondo", level(vDSP.subtract(mix, first)), "fondo real", level(sounds))
+    for (x, part) in [(voice, "voz"), (sounds, "aire"), (first, "aislada")] { try dump(x, "\(name)-\(part)") }
 }
