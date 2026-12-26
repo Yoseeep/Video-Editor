@@ -134,7 +134,8 @@ SWIFT
   mouse 0.326 0.466 0.24 0.2; shot "$language-9c-arrastrado" 1
   # Sin fondo y con el color inteligente, sobre una zona clara del vídeo.
   control pulsar AXRadioButton "$style" && mouse 0.75 0.30 && shot "$language-9d-estilo" \
-    && control pulsar AXCheckBox "$background" && control pulsar AXCheckBox "$smart" && shot "$language-9e-color" 3 \
+    && control pulsar AXCheckBox "$smart" && shot "$language-9e-color-con-fondo" 3 \
+    && control pulsar AXCheckBox "$background" && shot "$language-9e-color" 3 \
     || { echo "No se ha podido cambiar el estilo"; failed=1; }
   key 'keystroke "s" using shift down'; shot "$language-9f-ocultos" 1; key 'keystroke "s" using shift down'
   key 'keystroke "e" using command down'; sleep 2

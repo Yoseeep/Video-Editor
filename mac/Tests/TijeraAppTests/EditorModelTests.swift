@@ -77,10 +77,13 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
     @Test func previewJoinPlaysAroundPending() async throws {
         let (model, _) = try await opened()
         let segment = try #require(model.review.segments.first)
+        let clock = ContinuousClock(), began = clock.now
         model.perform(.previewJoin)
         await model.settle()
         let item = try #require(model.player.currentItem)
-        #expect(abs(item.currentTime().seconds - (segment.range.start - 1.5)) < 0.3)
+        // Ya está sonando: puede haber avanzado, pero no más que el tiempo que ha pasado.
+        let advanced = item.currentTime().seconds - (segment.range.start - 1.5)
+        #expect(advanced > -0.1 && advanced < (clock.now - began) / .seconds(1) + 0.1)
         #expect(abs(item.forwardPlaybackEndTime.seconds - (segment.range.start + 1.5)) < 0.05)
         #expect(abs(try await itemDuration(model) - (10 - segment.range.duration)) < 0.05)
         #expect(model.review.pendingCount == 2)
