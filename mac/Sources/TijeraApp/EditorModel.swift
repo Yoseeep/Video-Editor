@@ -8,6 +8,8 @@ import TijeraMedia
 struct Edit: Equatable {
     var review: ReviewState
     var captions: CaptionTrack?
+    /// `nil` si el vídeo no tiene sonido.
+    var audio: AudioEdit?
 }
 
 /// Estado de una ventana: un vídeo, sus silencios y la vista previa.
@@ -25,6 +27,7 @@ final class EditorModel {
     }
 
     private(set) var phase = Phase.empty
+    /// El sonido en el que se buscan los silencios: el de la voz, si está separada.
     private(set) var envelope: LevelEnvelope?
     private(set) var sourceURL: URL?
     private(set) var isPlaying = false
@@ -67,6 +70,19 @@ final class EditorModel {
     /// Tamaño de la imagen tal como se ve, ya girada.
     private(set) var videoSize = CGSize.zero
 
+    // Pistas de sonido. Lo que hacen está en EditorModel+Audio.swift.
+    var separation = SeparationPhase.idle
+    var asksToSeparate = false
+    var activeTrack: TrackSource?
+    /// La única que se escucha. No se guarda ni cambia lo que se exporta.
+    var solo: TrackSource? {
+        didSet { if solo != oldValue { refreshMix() } }
+    }
+    var trackEnvelopes: [TrackSource: LevelEnvelope] = [:]
+    private var mixedEnvelope: LevelEnvelope?
+    /// Las pistas de sonido del vídeo.
+    private(set) var originalTracks: [Int32] = []
+
     let player = AVPlayer()
     /// Lo que marca el reloj: con los cortes puestos cuenta sobre el resultado, no sobre el original.
     var shownTime: (position: Double, total: Double) {
@@ -76,6 +92,7 @@ final class EditorModel {
     }
     var review: ReviewState { history.current.review }
     var captions: CaptionTrack? { history.current.captions }
+    var audio: AudioEdit? { history.current.audio }
     /// Los cortes aprobados, sean cuales sean los que se están viendo.
     var finalMap: CutMap { CutMap(duration: review.duration, cuts: review.cuts) }
     var outputDuration: Double { finalMap.outputDuration }
@@ -93,24 +110,29 @@ final class EditorModel {
     /// Lo pone la ventana; se usa cuando se intenta abrir otra vez el mismo vídeo.
     @ObservationIgnored var bringToFront: () -> Void = {}
 
-    private let store: ProjectStore
+    let store: ProjectStore
     private let openWork: OpenWork
     private let converterFolder: URL
-    @ObservationIgnored private var lastStyleEdit: (part: PartialKeyPath<CaptionStyle>, result: Edit, time: ContinuousClock.Instant)?
+    @ObservationIgnored private var lastMergedEdit: (part: AnyHashable, result: Edit, time: ContinuousClock.Instant)?
     private var history = History(Edit(review: ReviewState(duration: 0)))
     private var project: Project?
     private(set) var asset: AVURLAsset?
     private var previewMap = CutMap(duration: 0, cuts: [])
+    @ObservationIgnored private var previewMedia: EditedMedia?
     @ObservationIgnored private var openTask: Task<Void, Never>?
     @ObservationIgnored private var previewTask: Task<Void, Never>?
     @ObservationIgnored var captionTask: Task<Void, Never>?
     @ObservationIgnored let transcribe: Transcribe
+    @ObservationIgnored var separationTask: Task<Void, Never>?
+    @ObservationIgnored let separateVoice: SeparateVoice
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [Any] = []
 
     init(store: ProjectStore, converterFolder: URL, openWork: OpenWork = OpenWork(),
-         transcribe: @escaping Transcribe = { try await Transcriber.words(of: $0, language: $1, progress: $2) }) {
+         transcribe: @escaping Transcribe = { try await Transcriber.words(of: $0, language: $1, progress: $2) },
+         separateVoice: @escaping SeparateVoice = { try await VoiceSeparator.separate($0, trackID: $1, into: $2, progress: $3) }) {
         self.transcribe = transcribe
+        self.separateVoice = separateVoice
         self.store = store
         self.openWork = openWork
         self.converterFolder = converterFolder
@@ -176,6 +198,11 @@ final class EditorModel {
         cancelCaptions()
         captionPhase = .idle
         captionDraft = nil
+        cancelSeparation()
+        separation = .idle
+        solo = nil
+        activeTrack = nil
+        trackEnvelopes = [:]
         self.project = project
         sourceURL = url
         if project.review.duration > 0 { settings = project.settings }
@@ -183,7 +210,7 @@ final class EditorModel {
     }
 
     private func restoreEdit(of project: Project) {
-        history = History(Edit(review: project.review, captions: project.captions))
+        history = History(Edit(review: project.review, captions: project.captions, audio: project.audio))
         if let language = project.captions?.language { captionLanguage = language }
     }
 
@@ -233,6 +260,7 @@ final class EditorModel {
         var current = project
         current.review = review
         current.captions = captions
+        current.audio = savedAudio
         current.settings = settings
         await open(project: current, at: url)
     }
@@ -242,6 +270,7 @@ final class EditorModel {
         guard phase == .ready, let sourceURL, !FileManager.default.fileExists(atPath: sourceURL.path) else { return }
         player.pause()
         cancelCaptions()
+        cancelSeparation()
         commitDraft()
         phase = .sourceMissing
     }
@@ -264,7 +293,8 @@ final class EditorModel {
                 videoSize = seen.size
             }
             self.asset = asset
-            self.envelope = envelope
+            mixedEnvelope = envelope
+            originalTracks = try await CompositionBuilder.audioTracks(of: asset)
             if project.review.duration > 0 {
                 settings = project.settings
                 restoreEdit(of: project)
@@ -272,14 +302,38 @@ final class EditorModel {
                 settings.thresholdDB = envelope.map(SilenceDetector.suggestedThreshold) ?? settings.thresholdDB
                 history = History(Edit(review: ReviewState(duration: duration)))
             }
+            try await prepareAudio()
             phase = .ready
             redetect()
             selection = (review.segments.first { $0.decision == .pending } ?? review.segments.first)?.id
             save(always: true)
             rebuildPreview()
+            if !missingVoices.isEmpty { separate(missingVoices) }
         } catch {
             fail(error)
         }
+    }
+
+    /// Comprueba que lo guardado sobre el sonido corresponde a este vídeo y mide cada pista.
+    private func prepareAudio() async throws {
+        let fresh = originalTracks.isEmpty ? nil : AudioEdit(originals: originalTracks)
+        var audio = history.current.audio
+        if Set(audio?.tracks.map(\.id.number) ?? []) != Set(originalTracks) { audio = fresh }
+        let files = audioFolder.map { folder in Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []) } ?? []
+        for track in audio?.tracks ?? [] {
+            // Sin su grabación, una toma dejaría un hueco: mejor la voz original.
+            for take in track.takes where !files.contains(take.file) { audio?.update(track.id) { $0.removeTake(take.id) } }
+        }
+        history.amend { $0.audio = audio }
+        if showsTracks {
+            for track in audio?.tracks ?? [] where track.id.file.map(files.contains) ?? true { try await loadEnvelope(of: track.id) }
+        }
+        updateEnvelope()
+    }
+
+    private func updateEnvelope() {
+        let voices = audio?.tracks.compactMap { track in if case .voice = track.id { trackEnvelopes[track.id] } else { nil } } ?? []
+        envelope = voices.isEmpty ? mixedEnvelope : voices.dropFirst().reduce(voices[0]) { $0.loudest($1) }
     }
 
     /// El propio vídeo o su copia convertida. Devuelve `nil` si antes hay que descargar el conversor.
@@ -325,7 +379,8 @@ final class EditorModel {
         case .previous, .next: !review.segments.isEmpty
         case .cutAll: review.pendingCount > 0
         case .markRange: markedRange != nil
-        case .export: outputDuration > 0
+        // Si se han perdido la voz y el fondo, se espera a tenerlos: sin ellos saldría sin los cambios.
+        case .export: outputDuration > 0 && missingVoices.isEmpty
         // `hasItem` avisa a las vistas; el reproductor por sí solo no lo hace.
         case .playPause: hasItem || player.currentItem != nil
         case .markStart, .markEnd: true
@@ -335,6 +390,10 @@ final class EditorModel {
         case .showCaptions: captions != nil && canEditCaptions
         case .mergeCaption: captionRange != nil && selectedCaption != captions?.captions.last?.id
         case .deleteCaption: captionRange != nil
+        case .separate: currentTrack != nil && !isSeparating
+        case .nextTrack, .removeTrack: visibleTracks.count > 1
+        case .soloTrack, .muteTrack: showsTracks
+        case .eraseInTrack: markedRange != nil && currentTrack != nil
         }
     }
 
@@ -370,6 +429,12 @@ final class EditorModel {
         case .splitCaption: splitCaption()
         case .mergeCaption: mergeCaption()
         case .deleteCaption: deleteCaption()
+        case .separate: toggleSeparation()
+        case .nextTrack: selectNextTrack()
+        case .soloTrack: if let currentTrack { toggleSolo(currentTrack.id) }
+        case .muteTrack: if let currentTrack { toggleMute(currentTrack.id) }
+        case .removeTrack: if let currentTrack { removeTrack(currentTrack.id) }
+        case .eraseInTrack: eraseMarkedRange()
         }
     }
 
@@ -433,22 +498,53 @@ final class EditorModel {
 
     /// Con `merging`, los cambios seguidos de lo mismo forman un solo paso.
     func changeCaptions(merging part: PartialKeyPath<CaptionStyle>? = nil, _ edit: (inout CaptionTrack?) -> Void) {
-        let before = history.current
-        if let part, let last = lastStyleEdit, last.part == part, last.result == before, last.time.duration(to: .now) < .seconds(1) {
-            history.amend { edit(&$0.captions) }
-        } else {
-            history.apply { edit(&$0.captions) }
-        }
-        lastStyleEdit = part.flatMap { history.current == before ? nil : ($0, history.current, .now) }
+        apply(merging: part.map { AnyHashable($0) }) { edit(&$0.captions) }
         refreshCaptions()
         scheduleSave()
     }
 
+    func apply(merging part: AnyHashable?, _ edit: (inout Edit) -> Void) {
+        let before = history.current
+        if let part, let last = lastMergedEdit, last.part == part, last.result == before, last.time.duration(to: .now) < .seconds(1) {
+            history.amend(edit)
+        } else {
+            history.apply(edit)
+        }
+        lastMergedEdit = part.flatMap { history.current == before ? nil : ($0, history.current, .now) }
+    }
+
+    /// Pone al día lo que depende del sonido: los volúmenes al momento y, si han cambiado los archivos, el vídeo entero.
+    func audioChanged(from old: AudioEdit?) {
+        guard let audio, audio != old else { return }
+        scheduleSave()
+        if solo.map({ audio[$0]?.isRemoved ?? true }) == true { solo = nil }
+        if audio.tracks.map(\.id) != old?.tracks.map(\.id) { voicesChanged() }
+        if audio.files != old?.files || audio.tracks.map(\.takes) != old?.tracks.map(\.takes) { rebuildPreview() } else { refreshMix() }
+    }
+
+    /// Con otra voz, los silencios que quedan sin revisar se buscan de nuevo. Lo decidido se conserva.
+    func voicesChanged() {
+        updateEnvelope()
+        if let envelope { settings.thresholdDB = SilenceDetector.suggestedThreshold(for: envelope) }
+        redetect()
+    }
+
+    private func refreshMix() {
+        guard let previewMedia, let item = player.currentItem else { return }
+        // Mientras falten los archivos de la voz suena el original.
+        item.audioMix = previewMedia.mix(sound?.edit ?? AudioEdit(originals: originalTracks), solo: solo)
+    }
+
     /// Deshace o rehace y selecciona lo que ha cambiado, para que la siguiente tecla actúe sobre lo que se está viendo.
     private func moveInHistory(_ move: (inout History<Edit>) -> Void) {
-        let before = review.segments, oldCaptions = captions
+        let before = review.segments, oldCaptions = captions, oldAudio = audio
         move(&history)
         let after = review.segments
+        if audio != oldAudio {
+            audioChanged(from: oldAudio)
+            // Al separar cambian también los silencios sin revisar, pero nadie los ha tocado.
+            if captions == oldCaptions { selection = review.segments.first { $0.id == selection }?.id; return }
+        }
         if captions != oldCaptions {
             refreshCaptions()
             if before == after {
@@ -505,19 +601,20 @@ final class EditorModel {
     }
 
     /// Prepara el vídeo con los cortes aprobados. Con `joining`, reproduce solo los alrededores de esa unión.
-    private func rebuildPreview(joining join: TimeRange? = nil) {
+    func rebuildPreview(joining join: TimeRange? = nil) {
         guard let asset else { return }
         let cuts = showsOriginal && join == nil ? [] : review.cuts + (join.map { [$0] } ?? [])
         let map = CutMap(duration: review.duration, cuts: cuts)
         let resume = join == nil && !isPreviewingJoin && player.timeControlStatus != .paused
+        let sound = sound
         previewTask?.cancel()
         previewTask = Task {
-            guard !map.kept.isEmpty, let edited = try? await CompositionBuilder.build(from: asset, map: map), !Task.isCancelled else {
+            guard !map.kept.isEmpty, let edited = try? await CompositionBuilder.build(from: asset, map: map, sound: sound), !Task.isCancelled else {
                 if map.kept.isEmpty { player.replaceCurrentItem(with: nil) }
                 return
             }
             let item = AVPlayerItem(asset: edited.composition)
-            item.audioMix = edited.audioMix
+            previewMedia = edited
             previewMap = map
             refreshCaptions()
             isPreviewingJoin = join != nil
@@ -528,6 +625,8 @@ final class EditorModel {
                 item.forwardPlaybackEndTime = CMTime(seconds: min(point + 1.5, map.outputDuration), preferredTimescale: 90_000)
             }
             player.replaceCurrentItem(with: item)
+            // El volumen puede haber cambiado mientras se preparaba.
+            refreshMix()
             await player.seek(to: CMTime(seconds: start, preferredTimescale: 90_000), toleranceBefore: .zero, toleranceAfter: .zero)
             if !Task.isCancelled, resume || join != nil { player.play() }
         }
@@ -585,7 +684,9 @@ final class EditorModel {
         checkSource()
         guard phase == .ready else { throw MediaError.sourceMissing }
         commitDraft()
-        try await Exporter.export(asset, source: sourceURL, map: finalMap, to: destination, captions: captionOutput,
+        var sound = sound
+        sound?.solo = nil
+        try await Exporter.export(asset, source: sourceURL, map: finalMap, to: destination, sound: sound, captions: captionOutput,
                                   replacesCaptionFile: replacesCaptionFile, progress: progress)
     }
 
@@ -600,6 +701,7 @@ final class EditorModel {
     func stop() {
         openTask?.cancel()
         cancelCaptions()
+        cancelSeparation()
         saveNow()
     }
 
@@ -617,13 +719,17 @@ final class EditorModel {
         }
     }
 
+    /// Si nadie ha tocado el sonido no hay nada que guardar.
+    private var savedAudio: AudioEdit? { audio == AudioEdit(originals: originalTracks) ? nil : audio }
+
     /// Sin cambios no se escribe nada, salvo al abrir, que apunta la fecha.
     private func save(always: Bool = false) {
         guard review.duration > 0, var project else { return }
-        guard always || project.settings != settings || project.review != review || project.captions != captions else { return }
+        guard always || project.settings != settings || project.review != review || project.captions != captions || project.audio != savedAudio else { return }
         project.settings = settings
         project.review = review
         project.captions = captions
+        project.audio = savedAudio
         project.updatedAt = Date()
         self.project = project
         try? store.save(project)

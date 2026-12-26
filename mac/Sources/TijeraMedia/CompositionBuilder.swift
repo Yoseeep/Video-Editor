@@ -68,6 +68,11 @@ public enum CompositionBuilder {
         return EditedMedia(composition: composition, audioMix: mix(edit, solo: sound?.solo, lanes: lanes, kept: kept), lanes: lanes, kept: kept)
     }
 
+    /// Las pistas de sonido que se oirían en cualquier reproductor.
+    public static func audioTracks(of asset: AVAsset) async throws -> [CMPersistentTrackID] {
+        try await TrackSelection.tracks(of: asset, .audio).map(\.trackID)
+    }
+
     private static func time(_ seconds: Double) -> CMTime {
         CMTime(seconds: seconds, preferredTimescale: 90_000)
     }

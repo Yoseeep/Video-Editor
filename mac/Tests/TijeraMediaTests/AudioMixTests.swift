@@ -86,20 +86,21 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
         #expect(isNear(Sounds.tone(1_000, in: sound, 6.85, 8.7), -12))
     }
 
-    @Test func changingVolumeKeepsPlaying() async throws {
+    @MainActor @Test func changingVolumeKeepsPlaying() async throws {
         var scene = try await Scene()
-        let media = try await scene.built()
-        let item = await AVPlayerItem(asset: media.composition), player = await AVPlayer(playerItem: item)
-        await MainActor.run { item.audioMix = media.audioMix; player.play() }
-        for _ in 0..<200 where await player.currentTime().seconds < 0.5 { try await Task.sleep(for: .milliseconds(20)) }
-        let before = await player.currentTime().seconds
+        nonisolated(unsafe) let media = try await scene.built()
+        let item = AVPlayerItem(asset: media.composition), player = AVPlayer(playerItem: item)
+        item.audioMix = media.audioMix
+        player.play()
+        for _ in 0..<200 where player.currentTime().seconds < 0.5 { try await Task.sleep(for: .milliseconds(20)) }
+        let before = player.currentTime().seconds
         scene.edit.update(.background(scene.id)) { $0.volume = 0 }
-        let mix = media.mix(scene.edit)
-        await MainActor.run { item.audioMix = mix }
+        nonisolated(unsafe) let mix = media.mix(scene.edit)
+        item.audioMix = mix
         try await Task.sleep(for: .milliseconds(300))
-        let after = await player.currentTime().seconds
+        let after = player.currentTime().seconds
         #expect(before >= 0.5 && after > before && after < before + 1.5, "\(before) \(after)")
-        await player.pause()
+        player.pause()
         let sound = try await Sounds.heard(in: media.composition, mix: mix)
         #expect(isNear(Sounds.tone(1_000, in: sound, 1, 9), -12) && Sounds.tone(3_000, in: sound, 1, 9) < -60)
     }

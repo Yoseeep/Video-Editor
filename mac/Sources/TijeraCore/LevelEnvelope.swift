@@ -11,4 +11,12 @@ public struct LevelEnvelope: Sendable, Equatable {
         self.windowDuration = windowDuration
         self.levels = levels
     }
+
+    /// En cada momento, lo que suene más fuerte de los dos.
+    public func loudest(_ other: LevelEnvelope) -> LevelEnvelope {
+        let (long, short) = levels.count >= other.levels.count ? (levels, other.levels) : (other.levels, levels)
+        return LevelEnvelope(windowDuration: windowDuration, levels: long.enumerated().map { index, level in
+            index < short.count ? max(level, short[index]) : level
+        })
+    }
 }

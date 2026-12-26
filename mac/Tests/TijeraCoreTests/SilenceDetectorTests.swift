@@ -16,6 +16,11 @@ func expectRanges(_ found: [TimeRange], _ expected: [TimeRange], within toleranc
 }
 
 @Suite struct SilenceDetectorTests {
+    @Test func loudestOfTwoEnvelopes() {
+        let a = LevelEnvelope(windowDuration: 0.01, levels: [-10, -50, -30]), b = LevelEnvelope(windowDuration: 0.01, levels: [-20, -20])
+        #expect(a.loudest(b).levels == [-10, -20, -30] && b.loudest(a) == a.loudest(b))
+    }
+
     @Test func findsPauseAndLeavesMargin() {
         let found = SilenceDetector.detect(in: envelope([(-20, 2), (-70, 1), (-20, 2)]), settings: .init(thresholdDB: -45))
         expectRanges(found, [TimeRange(start: 2.2, end: 2.8)])

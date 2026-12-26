@@ -117,8 +117,12 @@ struct EditorView: View {
             Button { zoom(2) } label: { Image(systemName: "plus.magnifyingglass") }.accessibilityLabel(L("timeline.zoomIn")).help(L("timeline.zoomIn"))
         }
         VStack(alignment: .leading, spacing: 5) {
-            TimelineView(model: model, geometry: $geometry).frame(height: 110)
-            Text(L("editor.markHint")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            timeline
+            HStack(spacing: 10) {
+                Text(L("editor.markHint")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 0)
+                SeparationControl(model: model)
+            }
         }
         SegmentBar(model: model)
         Divider()
@@ -142,6 +146,24 @@ struct EditorView: View {
         }
         .font(.callout)
         .lineLimit(1)
+    }
+
+    @ViewBuilder private var timeline: some View {
+        if model.showsTracks {
+            let height = TimelineNSView.height(lanes: model.visibleTracks.count)
+            ScrollView {
+                HStack(spacing: 8) {
+                    TrackHeaders(model: model).frame(width: 176)
+                    TimelineView(model: model, geometry: $geometry)
+                }
+                .frame(height: height)
+            }
+            .scrollDisabled(model.visibleTracks.count <= 2)
+            // Caben dos sin quitarle sitio al vídeo.
+            .frame(height: min(height, TimelineNSView.height(lanes: 2) + (model.visibleTracks.count > 2 ? 24 : 0)))
+        } else {
+            TimelineView(model: model, geometry: $geometry).frame(height: 110)
+        }
     }
 
     private func hint(_ command: AppCommand) -> some View {

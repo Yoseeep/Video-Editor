@@ -18,6 +18,9 @@ struct SegmentBar: View {
                 }
                 Spacer(minLength: 12)
                 if model.markedRange != nil {
+                    if model.currentTrack != nil {
+                        CommandButton(command: .eraseInTrack, model: model, title: model.isMarkErased ? L("track.restore") : model.showsTracks ? nil : L("track.erase.single"))
+                    }
                     CommandButton(command: .markRange, model: model, tint: .red)
                 } else {
                     CommandButton(command: .previewJoin, model: model)
@@ -43,7 +46,7 @@ struct SegmentBar: View {
 
     @ViewBuilder private var status: some View {
         if let marked = model.markedRange {
-            Text(L("editor.marked", formatTime(marked.start), formatTime(marked.end))).monospacedDigit()
+            Text(L("editor.marked", formatTime(marked.start), formatTime(marked.end)) + (model.showsTracks ? " · " + model.name(of: model.currentTrack!.id) : "")).monospacedDigit()
         } else if let segment = model.selectedSegment, let index = model.review.segments.firstIndex(of: segment) {
             HStack(spacing: 8) {
                 Label(L("decision.\(segment.decision.rawValue)"), systemImage: icon(segment.decision))
