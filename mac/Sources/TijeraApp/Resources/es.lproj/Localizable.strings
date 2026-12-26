@@ -154,3 +154,5 @@
 "captions.adapts.acting" = "Ahora se ve cambiada para que se lea bien.";
 "captions.adapts.resting" = "Ahora se lee bien con los colores que has elegido.";
 "export.captions.hidden" = "Los subtítulos están ocultos y no se incluirán.";
+"error.separation" = "No se ha podido separar la voz. %@";
+"error.diskFull" = "No queda espacio suficiente en el disco.";

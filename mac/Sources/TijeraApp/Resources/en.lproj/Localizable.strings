@@ -154,3 +154,5 @@
 "captions.adapts.acting" = "Changed right now so it can be read.";
 "captions.adapts.resting" = "Right now your chosen colors read well.";
 "export.captions.hidden" = "The subtitles are hidden and won’t be included.";
+"error.separation" = "The voice couldn’t be separated. %@";
+"error.diskFull" = "There isn’t enough free space on the disk.";

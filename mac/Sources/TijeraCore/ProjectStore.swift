@@ -36,15 +36,19 @@ public final class ProjectStore: Sendable {
         list().map(\.project).first { $0.sourcePath == sourcePath && (stamp == nil || $0.stamp == nil || $0.stamp == stamp) }
     }
 
-    /// Borra las conversiones que quedaron a medias, por ejemplo si se cerró la app. Un trabajo dañado no se toca.
+    /// Cómo empiezan los archivos que la app crea junto al trabajo.
+    private static let generated = ["convertido-", "separando-", "voz-", "fondo-", "toma-"]
+
+    /// Borra las conversiones, separaciones y tomas que quedaron a medias o ya no se usan. Un trabajo dañado no se toca.
     public func sweep() {
         let files = FileManager.default
         for folder in (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
             guard let id = UUID(uuidString: folder.lastPathComponent) else { continue }
             guard files.fileExists(atPath: file(for: id).path) else { try? files.removeItem(at: folder); continue }
             guard let project = try? load(id) else { continue }
+            let needed = (project.audio?.files ?? []).union([project.convertedFile].compactMap { $0 })
             for item in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-            where item.lastPathComponent.hasPrefix("convertido-") && item.lastPathComponent != project.convertedFile {
+            where Self.generated.contains(where: item.lastPathComponent.hasPrefix) && !needed.contains(item.lastPathComponent) {
                 try? files.removeItem(at: item)
             }
         }

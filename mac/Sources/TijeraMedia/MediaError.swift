@@ -17,4 +17,6 @@ public enum MediaError: Error, Equatable {
     case captionFileExists
     /// El vídeo sí se ha guardado.
     case captionFileFailed
+    case separationFailed(String)
+    case diskFull
 }

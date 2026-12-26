@@ -30,6 +30,16 @@ private func expect(_ found: [TimeRange], _ expected: [TimeRange]) {
         expect(try await silences(in: url), [r(3, 5)])
     }
 
+    @Test func measuresOneTrackAlone() async throws {
+        let asset = AVURLAsset(url: try await FixtureMaker.video(duration: 6, silences: [r(2, 5)], secondTrack: [r(0, 2)]))
+        for (track, silence) in zip(try await asset.loadTracks(withMediaType: .audio), [r(2, 5), r(0, 2)]) {
+            let envelope = try #require(try await AudioAnalyzer.envelope(of: asset, trackID: track.trackID) { _ in })
+            var settings = SilenceSettings(thresholdDB: -40)
+            settings.margin = 0
+            expect(SilenceDetector.detect(in: envelope, settings: settings), [silence])
+        }
+    }
+
     @Test func noAudioReturnsNil() async throws {
         let url = try await FixtureMaker.video(duration: 1, silences: nil)
         #expect(try await AudioAnalyzer.envelope(of: AVURLAsset(url: url)) { _ in } == nil)

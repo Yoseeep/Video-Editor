@@ -647,6 +647,8 @@ func describe(_ error: any Error) -> String {
     case .transcriptionFailed(let detail): L("error.transcription", detail)
     case .captionFileExists: L("error.captionFileExists")
     case .captionFileFailed: L("error.captionFile")
+    case .separationFailed(let detail): L("error.separation", detail)
+    case .diskFull: L("error.diskFull")
     case nil: error.localizedDescription
     }
 }
