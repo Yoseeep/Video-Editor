@@ -110,4 +110,19 @@ import TijeraCore
         control.sendAction(control.action, to: control.target)
         #expect(chosen == [false])
     }
+
+    @Test func customPositionExplainsItself() throws {
+        var chosen: [CaptionStyle.Position] = []
+        let control = PositionPicker.Control()
+        control.onChange = { chosen.append($0) }
+        control.show(.bottom)
+        #expect(control.titleOfSelectedItem == L("captions.position.bottom") && control.toolTip == nil)
+        let custom = try #require(control.item(withTitle: L("captions.position.custom")))
+        #expect(custom.toolTip == L("captions.dragHint"))
+        control.select(custom)
+        control.sendAction(control.action, to: control.target)
+        #expect(chosen == [.custom])
+        control.show(.custom)
+        #expect(control.toolTip == L("captions.dragHint"))
+    }
 }

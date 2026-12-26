@@ -51,7 +51,9 @@ import Testing
         let store = ProjectStore(root: root)
         var track = CaptionTrack(language: "es-ES", captions: CaptionBuilder.build(spoken("Hola. Adiós.")))
         track.setText(track.captions[1].id, "Hasta luego.")
-        track.style.size = .large
+        track.style.fontSize = 90
+        track.style.textColor = CaptionColor(red: 1, green: 0.8, blue: 0)
+        track.style.isVisible = false
         var project = Project(sourcePath: "/v.mov", bookmark: Data(), settings: SilenceSettings(thresholdDB: -40), review: ReviewState(duration: 10))
         project.captions = track
         try store.save(project)

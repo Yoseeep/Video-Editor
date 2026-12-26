@@ -4,8 +4,10 @@ import Testing
 
 @Suite struct CaptionStyleTests {
     @Test func stylesSavedBeforeCustomPlacesStillOpen() throws {
-        let saved = Data(#"{"size":"large","position":"top","hasBackground":false}"#.utf8)
-        #expect(try JSONDecoder().decode(CaptionStyle.self, from: saved) == CaptionStyle(size: .large, position: .top, hasBackground: false))
+        for (size, points) in [("small", 43.0), ("medium", 60), ("large", 76)] {
+            let saved = Data(#"{"size":"\#(size)","position":"top","hasBackground":false}"#.utf8)
+            #expect(try JSONDecoder().decode(CaptionStyle.self, from: saved) == CaptionStyle(fontSize: points, position: .top, hasBackground: false))
+        }
     }
 
     @Test func customStartsWhereTheCaptionWas() {

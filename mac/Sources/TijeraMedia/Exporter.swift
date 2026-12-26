@@ -7,12 +7,15 @@ import TijeraCore
 public struct CaptionOutput: Sendable {
     public var captions: [ShownCaption]
     public var style: CaptionStyle
+    /// Lo que ya se sabe de lo que hay detrás. Lo que falte se mira al exportar.
+    public var backdrops: Backdrops
     /// Dibujados en la imagen.
     public var burnsIn: Bool
     /// En un `.srt` junto al vídeo.
     public var writesFile: Bool
 
-    public init(captions: [ShownCaption], style: CaptionStyle, burnsIn: Bool, writesFile: Bool) {
+    public init(captions: [ShownCaption], style: CaptionStyle, burnsIn: Bool, writesFile: Bool, backdrops: Backdrops = Backdrops()) {
+        self.backdrops = backdrops
         self.captions = captions
         self.style = style
         self.burnsIn = burnsIn
@@ -37,7 +40,7 @@ public enum Exporter {
         let captionFile = captions?.writesFile == true ? captionFile(for: destination) : nil
         if let captionFile, !replacesCaptionFile, files.fileExists(atPath: captionFile.path) { throw MediaError.captionFileExists }
         let edited = try await CompositionBuilder.build(from: asset, map: map)
-        let overlay = if let captions, captions.burnsIn { try await burnIn(captions, on: edited.composition) } else { nil as AVVideoComposition? }
+        let overlay = if let captions, captions.burnsIn { try await burnIn(captions, on: edited.composition, from: asset, map: map) } else { nil as AVVideoComposition? }
         guard files.isWritableFile(atPath: destination.deletingLastPathComponent().path),
               let folder = try? files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
         else { throw MediaError.cannotWrite }
@@ -86,8 +89,13 @@ public enum Exporter {
     }
 
     /// Dibuja cada subtítulo sobre los fotogramas de su momento.
-    private static func burnIn(_ output: CaptionOutput, on composition: AVComposition) async throws -> AVVideoComposition {
-        let drawings = CaptionDrawings(output)
+    private static func burnIn(_ output: CaptionOutput, on composition: AVComposition, from asset: AVAsset, map: CutMap) async throws -> AVVideoComposition {
+        var output = output
+        if output.style.adaptsColor {
+            await output.backdrops.load(output.backdrops.missing(for: output.captions, map: map), from: asset)
+            try Task.checkCancellation()
+        }
+        let drawings = CaptionDrawings(output, map: map)
         return try await AVMutableVideoComposition.videoComposition(with: composition) { request in
             let image = request.sourceImage
             if let drawing = drawings.image(at: request.compositionTime.seconds, on: image.extent) {
@@ -145,9 +153,11 @@ public enum Exporter {
 /// Los subtítulos dibujados. Cada uno se prepara una vez y sirve para todos sus fotogramas.
 private final class CaptionDrawings: Sendable {
     private let output: CaptionOutput
+    private let map: CutMap
     private let last = Mutex<(id: UUID, image: CIImage)?>(nil)
 
-    init(_ output: CaptionOutput) {
+    init(_ output: CaptionOutput, map: CutMap) {
+        self.map = map
         self.output = output
     }
 
@@ -155,7 +165,8 @@ private final class CaptionDrawings: Sendable {
         guard let caption = output.captions.caption(at: time) else { return nil }
         return last.withLock { last in
             if let last, last.id == caption.id { return last.image }
-            guard let drawn = CaptionRenderer.draw(caption.text, style: output.style, canvas: extent.size) else { return nil }
+            let samples = output.style.adaptsColor ? output.backdrops.samples(for: caption, map: map) : []
+            guard let drawn = CaptionRenderer.draw(caption.text, style: output.style, canvas: extent.size, over: samples) else { return nil }
             let image = CIImage(cgImage: drawn.image)
                 .transformed(by: CGAffineTransform(translationX: extent.minX + drawn.frame.minX, y: extent.minY + drawn.frame.minY))
             last = (caption.id, image)

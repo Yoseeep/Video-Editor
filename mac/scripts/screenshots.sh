@@ -113,9 +113,9 @@ SWIFT
 
   # Subtítulos: generar, corregir escribiendo letras que también son atajos, y exportar de las dos formas.
   if [ $language = es ]; then
-    voice=Mónica; text="Hola, bienvenidos al canal. [[slnc 1500]] Hoy vamos a cortar los silencios de un vídeo."; generate="Generar"; both="En la imagen y"; fixed="cada dedo cocido"; unreviewed="Sin revisar, de"
+    voice=Mónica; text="Hola, bienvenidos al canal. [[slnc 1500]] Hoy vamos a cortar los silencios de un vídeo."; generate="Generar"; both="En la imagen y"; fixed="cada dedo cocido"; unreviewed="Sin revisar, de"; style="Estilo"; background="Fondo"; smart="Color inteligente"
   else
-    voice=Samantha; text="Hello and welcome to the channel. [[slnc 1500]] Today we are going to cut the silences of a video."; generate="Generate"; both="In the picture and"; fixed="decided codec disc"; unreviewed="Not reviewed, from"
+    voice=Samantha; text="Hello and welcome to the channel. [[slnc 1500]] Today we are going to cut the silences of a video."; generate="Generate"; both="In the picture and"; fixed="decided codec disc"; unreviewed="Not reviewed, from"; style="Style"; background="Background"; smart="Smart color"
   fi
   mkdir -p "$RUNNER_TEMP/voz"; spoken="$RUNNER_TEMP/voz/Con voz $language.mov"
   voiced "$voice" "$text" "$spoken" || failed=1
@@ -132,6 +132,11 @@ SWIFT
   # La ayuda del selector y el subtítulo arrastrado a otro sitio.
   mouse 0.292 0.541; shot "$language-9b-ayuda"
   mouse 0.326 0.466 0.24 0.2; shot "$language-9c-arrastrado" 1
+  # Sin fondo y con el color inteligente, sobre una zona clara del vídeo.
+  control pulsar AXRadioButton "$style" && mouse 0.75 0.30 && shot "$language-9d-estilo" \
+    && control pulsar AXCheckBox "$background" && control pulsar AXCheckBox "$smart" && shot "$language-9e-color" 3 \
+    || { echo "No se ha podido cambiar el estilo"; failed=1; }
+  key 'keystroke "s" using shift down'; shot "$language-9f-ocultos" 1; key 'keystroke "s" using shift down'
   key 'keystroke "e" using command down'; sleep 2
   control pulsar AXPopUpButton - ; sleep 1; key 'key code 125'; key 'key code 125'; key 'key code 36'; shot "$language-10-exportar"
   key 'key code 36'; sleep 2

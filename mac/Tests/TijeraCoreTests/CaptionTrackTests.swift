@@ -83,6 +83,29 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
         #expect(track.captions[1].correctedText != nil)
     }
 
+    /// Al elegir un subtítulo, el vídeo se queda justo en su principio: también ahí tiene que poder partirse.
+    @Test mutating func splitPointIsThePlayheadOrTheMiddle() {
+        #expect(track.splitTime(of: first, near: 2.6) == 2.6)
+        for time in [0, 1, 1.2, 3.9, 9] { #expect(track.splitTime(of: first, near: time) == 2) }
+        #expect(track.splitTime(of: second, near: 6) == 7)
+        track.setText(first, "sola")
+        #expect(track.splitTime(of: first, near: 2.5) == nil)
+        track.setText(first, "aaaa bbbb cccc dddd")
+        #expect(track.splitTime(of: first, near: 3) == 3 && track.splitTime(of: first, near: 1) == 2.5)
+        #expect(track.splitTime(of: UUID(), near: 1) == nil)
+    }
+
+    @Test mutating func splittingWhereSaidAlwaysWorks() throws {
+        for time in [1.0, 2.6, 4] {
+            var copy = track
+            copy.split(first, at: try #require(copy.splitTime(of: first, near: time)))
+            #expect(copy.captions.count == 3)
+        }
+        track.setRange(first, r(3.5, 5))
+        track.split(first, at: try #require(track.splitTime(of: first, near: 3.5)))
+        #expect(track.captions.count == 3)
+    }
+
     @Test mutating func splitAtTheEdgeDoesNothing() {
         let before = track
         for time in [0, 1, 1.2, 3.9, 4, 7.9] { track.split(first, at: time) }

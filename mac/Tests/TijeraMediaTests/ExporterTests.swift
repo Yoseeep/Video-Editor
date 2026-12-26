@@ -251,6 +251,22 @@ private func flashesAndBeeps(_ asset: AVAsset) async throws -> (flashes: [Double
         #expect(try await !asset.loadTracks(withMediaType: .audio).isEmpty)
     }
 
+    /// El original se aclara a los 7 s: con el corte 4–6, a los 5 s del resultado.
+    @Test func adaptiveTextFollowsTheVideoBehindIt() async throws {
+        let source = try await FixtureMaker.video(duration: 10, size: size, whiteFrom: 7), output = try FixtureMaker.folder().appending(path: "salida.mp4")
+        var style = CaptionStyle(hasBackground: false)
+        style.adaptsColor = true
+        let captions = [ShownCaption(id: UUID(), text: text, range: r(1, 3)), ShownCaption(id: UUID(), text: text, range: r(5.5, 7.5))]
+        try await Exporter.export(AVURLAsset(url: source), source: source, map: CutMap(duration: 10, cuts: [r(4, 6)]), to: output,
+                                  captions: CaptionOutput(captions: captions, style: style, burnsIn: true, writesFile: false)) { _ in }
+        let half = Int(size.width * size.height) / 2
+        #expect(try await bright(output, at: 2).bottom > 100)
+        // Letra oscura sobre claro: una parte de la mitad de abajo deja de ser clara.
+        let dark = half - (try await bright(output, at: 6.5).bottom)
+        #expect(dark > 100 && dark < half / 4)
+        #expect(try await bright(output, at: 5.2).bottom == half)
+    }
+
     @Test func rotatedVideoKeepsTextUpright() async throws {
         let output = try await export(try await FixtureMaker.video(duration: 10, size: size, transform: CGAffineTransform(rotationAngle: .pi / 2)))
         let shown = try await bright(output, at: 4)

@@ -10,11 +10,21 @@ struct CaptionsPanel: View {
     @State private var needsDownload = false
     @State private var asksToReplace = false
     @FocusState private var focused: UUID?
+    @State private var showsStyle = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(L("captions.title")).font(.headline)
+                if let style = model.captions?.style {
+                    Toggle(AppCommand.showCaptions.title, isOn: Binding { style.isVisible } set: { _ in model.perform(.showCaptions) })
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .labelsHidden()
+                        .disabled(!model.isEnabled(.showCaptions))
+                        .help("\(AppCommand.showCaptions.title) (\(AppCommand.showCaptions.keyLabel))")
+                    KeyCap(AppCommand.showCaptions.keyLabel)
+                }
                 Spacer()
                 Button { model.perform(.toggleCaptions) } label: { HStack(spacing: 5) { Image(systemName: "xmark"); KeyCap(AppCommand.toggleCaptions.keyLabel) } }
                     .accessibilityLabel(L("captions.close"))
@@ -22,11 +32,17 @@ struct CaptionsPanel: View {
             }
             generation
             if let track = model.captions {
-                list(track).disabled(!model.canEditCaptions)
-                actions
-                styleControls(track.style)
-                if track.style.position == .custom {
-                    Text(L("captions.dragHint")).font(.caption).foregroundStyle(.secondary)
+                Picker(L("captions.section"), selection: $showsStyle) {
+                    Text(L("captions.section.text")).tag(false)
+                    Text(L("captions.section.style")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                if showsStyle {
+                    CaptionStyleControls(model: model, style: track.style).disabled(!model.canEditCaptions)
+                } else {
+                    list(track).disabled(!model.canEditCaptions)
+                    actions
                 }
             } else {
                 Spacer(minLength: 0)
@@ -111,7 +127,7 @@ struct CaptionsPanel: View {
     // MARK: Corregir
 
     private func list(_ track: CaptionTrack) -> some View {
-        let visible = Set(model.finalCaptions.map(\.id))
+        let visible = Set(model.uncutCaptions.map(\.id))
         return ScrollViewReader { scroll in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
@@ -185,33 +201,6 @@ struct CaptionsPanel: View {
             CommandButton(command: .deleteCaption, model: model, title: L("button.delete"))
         }
         .controlSize(.small)
-    }
-
-    // MARK: Estilo
-
-    /// En una sola línea, para dejar el sitio a la lista. VoiceOver sí lee el nombre de cada control.
-    private func styleControls(_ style: CaptionStyle) -> some View {
-        HStack(spacing: 10) {
-            Picker(L("captions.size"), selection: binding(\.size, style)) {
-                ForEach(CaptionStyle.Size.allCases, id: \.self) { size in
-                    Text(L("captions.size.\(size.rawValue)")).tag(size)
-                }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .fixedSize()
-            Picker(L("captions.position"), selection: Binding { style.position } set: { position in model.editCaptions { $0.style.choose(position) } }) {
-                ForEach(CaptionStyle.Position.allCases, id: \.self) { Text(L("captions.position.\($0.rawValue)")).tag($0) }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .fixedSize()
-            Toggle(L("captions.background"), isOn: binding(\.hasBackground, style)).toggleStyle(.checkbox).fixedSize()
-        }
-    }
-
-    private func binding<Value>(_ path: WritableKeyPath<CaptionStyle, Value>, _ style: CaptionStyle) -> Binding<Value> {
-        Binding { style[keyPath: path] } set: { value in model.editCaptions { $0.style[keyPath: path] = value } }
     }
 }
 

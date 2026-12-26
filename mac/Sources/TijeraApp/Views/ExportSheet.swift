@@ -23,6 +23,9 @@ struct ExportSheet: View {
                 if !model.canEditCaptions {
                     Label(L("export.captions.working"), systemImage: "captions.bubble").foregroundStyle(.orange)
                 }
+                if model.captions?.style.isVisible == false {
+                    Label(L("export.captions.hidden"), systemImage: "eye.slash").foregroundStyle(.secondary)
+                }
                 if !model.finalCaptions.isEmpty {
                     Picker(L("export.captions"), selection: $model.captionExport) {
                         ForEach(CaptionExport.allCases, id: \.self) { Text(L("export.captions.\($0.rawValue)")).tag($0) }

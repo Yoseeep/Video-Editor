@@ -29,15 +29,15 @@ struct FixtureMaker {
         return url
     }
 
-    /// `silences: nil` crea un vídeo sin pista de audio. `secondTrack` añade otra pista con sus propios silencios.
+    /// `silences: nil` crea un vídeo sin pista de audio. La imagen es oscura, y clara a partir de `whiteFrom`. `secondTrack` añade otra pista con sus propios silencios.
     static func video(duration: Double, silences: [TimeRange]? = [], secondTrack: [TimeRange]? = nil,
                       size: CGSize = CGSize(width: 160, height: 90), fps: Int = 10, audioOffset: Double = 0,
                       transform: CGAffineTransform = .identity, codec: AVVideoCodecType = .h264,
-                      beepAndFlashEvery interval: Int? = nil, secondTrackEnabled: Bool = true, hdr: Bool = false) async throws -> URL {
+                      beepAndFlashEvery interval: Int? = nil, secondTrackEnabled: Bool = true, hdr: Bool = false, whiteFrom: Double = .infinity) async throws -> URL {
         await turns.take()
         do {
             let url = try await write(duration: duration, silences: silences, secondTrack: secondTrack, size: size, fps: fps, audioOffset: audioOffset,
-                                      transform: transform, codec: codec, beepAndFlashEvery: interval, secondTrackEnabled: secondTrackEnabled, hdr: hdr)
+                                      transform: transform, codec: codec, beepAndFlashEvery: interval, secondTrackEnabled: secondTrackEnabled, hdr: hdr, whiteFrom: whiteFrom)
             await turns.give()
             return url
         } catch {
@@ -48,7 +48,7 @@ struct FixtureMaker {
 
     private static func write(duration: Double, silences: [TimeRange]?, secondTrack: [TimeRange]?, size: CGSize, fps: Int, audioOffset: Double,
                               transform: CGAffineTransform, codec: AVVideoCodecType, beepAndFlashEvery interval: Int?,
-                              secondTrackEnabled: Bool, hdr: Bool) async throws -> URL {
+                              secondTrackEnabled: Bool, hdr: Bool, whiteFrom: Double) async throws -> URL {
         let url = try folder().appending(path: "video.mov")
         nonisolated(unsafe) let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         var settings: [String: Any] = [AVVideoCodecKey: hdr ? AVVideoCodecType.hevc : codec, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height]
@@ -90,7 +90,7 @@ struct FixtureMaker {
                 for index in 0..<steps {
                     for frame in 0..<framesPerStep {
                         try await ready(video, writer)
-                        adaptor.append(flashes(index) ? white : black, withPresentationTime: CMTime(value: CMTimeValue(index * framesPerStep + frame), timescale: CMTimeScale(framesPerStep * 10)))
+                        adaptor.append(flashes(index) || Double(index) * step >= whiteFrom - 0.01 ? white : black, withPresentationTime: CMTime(value: CMTimeValue(index * framesPerStep + frame), timescale: CMTimeScale(framesPerStep * 10)))
                     }
                 }
                 video.markAsFinished()

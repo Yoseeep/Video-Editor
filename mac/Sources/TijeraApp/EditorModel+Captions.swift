@@ -41,6 +41,8 @@ extension EditorModel {
                 commitDraft()
                 changeCaptions { track in
                     track = CaptionTrack(language: language, captions: CaptionBuilder.build(words, lineLength: lineLength), style: track?.style ?? CaptionStyle())
+                    // Quien los genera quiere verlos.
+                    track?.style.isVisible = true
                 }
                 selectedCaption = nil
                 captionPhase = .idle
@@ -110,6 +112,13 @@ extension EditorModel {
         editCaptions { $0.setText(draft.id, draft.text) }
     }
 
+    /// Cambia el aspecto. Arrastrar un control o elegir un color da muchos valores seguidos: cuentan como un solo paso.
+    func editStyle(_ part: PartialKeyPath<CaptionStyle>, _ change: (inout CaptionStyle) -> Void) {
+        guard canEditCaptions else { return }
+        commitDraft()
+        changeCaptions(merging: part) { if $0 != nil { change(&$0!.style) } }
+    }
+
     /// Coloca los subtítulos donde se han soltado sobre el vídeo.
     func moveCaptions(to place: CaptionStyle.Place) {
         guard canEditCaptions else { return }
@@ -136,9 +145,15 @@ extension EditorModel {
         editCaptions { $0.setRange(id, new) }
     }
 
+    /// Por dónde se partiría el subtítulo elegido.
+    var splitTime: Double? {
+        guard captionRange != nil, let selectedCaption else { return nil }
+        return captions?.splitTime(of: selectedCaption, near: position)
+    }
+
     func splitCaption() {
-        guard let selectedCaption else { return }
-        editCaptions { $0.split(selectedCaption, at: position) }
+        guard let selectedCaption, let splitTime else { return }
+        editCaptions { $0.split(selectedCaption, at: splitTime) }
     }
 
     func mergeCaption() {
@@ -165,12 +180,15 @@ extension EditorModel {
 
     // MARK: Exportar
 
-    /// Los subtítulos que quedan después de los cortes.
-    var finalCaptions: [ShownCaption] { captions?.shown(in: finalMap) ?? [] }
+    /// Los subtítulos que quedan después de los cortes, aunque estén ocultos.
+    var uncutCaptions: [ShownCaption] { captions?.shown(in: finalMap) ?? [] }
+
+    /// Los que saldrán en el resultado.
+    var finalCaptions: [ShownCaption] { captions?.style.isVisible == true ? uncutCaptions : [] }
 
     var captionOutput: CaptionOutput? {
         guard let captions, captionExport != .none else { return nil }
-        return CaptionOutput(captions: finalCaptions, style: captions.style, burnsIn: captionExport.burnsIn, writesFile: captionExport.writesFile)
+        return CaptionOutput(captions: finalCaptions, style: captions.style, burnsIn: captionExport.burnsIn, writesFile: captionExport.writesFile, backdrops: backdrops)
     }
 
     /// El `.srt` que ya existe y habría que sustituir al guardar ahí el vídeo.

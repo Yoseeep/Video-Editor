@@ -1,7 +1,6 @@
 import Foundation
 
 public struct CaptionStyle: Codable, Equatable, Sendable {
-    public enum Size: String, Codable, CaseIterable, Sendable { case small, medium, large }
     public enum Position: String, Codable, CaseIterable, Sendable { case top, middle, bottom, custom }
 
     /// El centro del subtítulo, de 0 a 1 desde la esquina de abajo a la izquierda.
@@ -15,16 +14,52 @@ public struct CaptionStyle: Codable, Equatable, Sendable {
         }
     }
 
-    public var size = Size.medium
+    public static let fontSizes = 20.0...160
+
+    /// En un vídeo de 1080 líneas. En los demás se ve igual de grande en proporción.
+    public var fontSize = 60.0
     public var position = Position.bottom
+    public var textColor = CaptionColor.white
     public var hasBackground = true
+    public var backgroundColor = CaptionColor(red: 0, green: 0, blue: 0, alpha: 0.65)
+    /// Cambia el color de la letra cuando no se lee sobre lo que tiene detrás.
+    public var adaptsColor = false
+    /// Si los subtítulos salen en el vídeo. Ocultos se conservan, pero ni se ven ni se exportan.
+    public var isVisible = true
     /// Dónde se dejó al colocarlo a mano. Se recuerda aunque luego se elija otra posición.
     public private(set) var place: Place?
 
-    public init(size: Size = .medium, position: Position = .bottom, hasBackground: Bool = true) {
-        self.size = size
+    public init(fontSize: Double = 60, position: Position = .bottom, hasBackground: Bool = true) {
+        self.fontSize = fontSize
         self.position = position
         self.hasBackground = hasBackground
+    }
+
+    /// Los trabajos guardados con versiones anteriores no tienen todos los datos, y el tamaño era una palabra.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        func value<Value: Decodable>(_ key: CodingKeys, _ standard: Value) throws -> Value { try values.decodeIfPresent(Value.self, forKey: key) ?? standard }
+        let old = try decoder.container(keyedBy: OldKeys.self).decodeIfPresent(String.self, forKey: .size)
+        fontSize = try value(.fontSize, old.flatMap { ["small": 43, "large": 76][$0] } ?? 60)
+        position = try value(.position, position)
+        textColor = try value(.textColor, textColor)
+        hasBackground = try value(.hasBackground, hasBackground)
+        backgroundColor = try value(.backgroundColor, backgroundColor)
+        adaptsColor = try value(.adaptsColor, adaptsColor)
+        isVisible = try value(.isVisible, isVisible)
+        place = try values.decodeIfPresent(Place.self, forKey: .place)
+    }
+
+    private enum OldKeys: String, CodingKey { case size }
+
+    /// Los colores con los que se dibuja. `video` es el color medio de lo que hay detrás, si se sabe.
+    public func colors(over video: CaptionColor?) -> (text: CaptionColor, outline: CaptionColor) {
+        var text = textColor
+        if adaptsColor {
+            let backdrop = hasBackground ? video.map(backgroundColor.over) ?? (backgroundColor.alpha == 1 ? backgroundColor : nil) : video
+            if let backdrop { text = text.legible(over: backdrop) }
+        }
+        return (text, text.contrast(with: .black) > text.contrast(with: .white) ? .black : .white)
     }
 
     /// Al pasar a personalizado por primera vez, el subtítulo se queda más o menos donde estaba.
@@ -128,13 +163,29 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
         hasCorrections = true
     }
 
+    /// Por dónde se puede partir: donde está el vídeo o, si ahí no se puede, por la mitad. `nil` si solo tiene una palabra.
+    public func splitTime(of id: UUID, near time: Double) -> Double? {
+        guard let caption = index(of: id).map({ captions[$0] }) else { return nil }
+        let range = caption.range
+        if caption.correctedText != nil || caption.isMoved {
+            guard caption.text.contains(" ") else { return nil }
+            return range.start + 0.1 <= time && time <= range.end - 0.1 ? time : (range.start + range.end) / 2
+        }
+        guard caption.words.count > 1 else { return nil }
+        let before = caption.words.count { $0.middle < time }
+        return range.start < time && time < range.end && 0 < before && before < caption.words.count
+            ? time : caption.words[caption.words.count / 2].range.start
+    }
+
     /// Lo parte en dos en ese momento. No hace nada si una mitad se quedaría sin texto.
     public mutating func split(_ id: UUID, at time: Double) {
         guard let index = index(of: id) else { return }
         let caption = captions[index]
         guard caption.range.start < time, time < caption.range.end else { return }
-        let before = caption.words.filter { ($0.range.start + $0.range.end) / 2 < time }
-        let after = Array(caption.words.dropFirst(before.count))
+        var count = caption.words.count { $0.middle < time }
+        // Con los tiempos cambiados a mano, las palabras pueden caer fuera: se deja al menos una a cada lado.
+        if caption.isMoved, caption.words.count > 1 { count = min(max(count, 1), caption.words.count - 1) }
+        let before = Array(caption.words.prefix(count)), after = Array(caption.words.dropFirst(count))
         var left = caption, right: Caption
         if let text = caption.correctedText {
             let target = Double(text.count) * (time - caption.range.start) / caption.range.duration
@@ -179,6 +230,10 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
     private func distance(_ text: String, _ index: String.Index) -> Double {
         Double(text.distance(from: text.startIndex, to: index))
     }
+}
+
+private extension Word {
+    var middle: Double { (range.start + range.end) / 2 }
 }
 
 extension [ShownCaption] {

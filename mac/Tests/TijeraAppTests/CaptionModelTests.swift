@@ -118,11 +118,11 @@ private actor Counter {
 
     @Test func regeneratingIsUndoable() async throws {
         let model = try await generated()
-        model.editCaptions { $0.style.size = .large }
+        model.editCaptions { $0.style.fontSize = 90 }
         try correct(model, 0, "Hola, amigos.")
         model.generateCaptions()
         await model.settleCaptions()
-        #expect(texts(model)[0] == "Hola a todos." && model.captions?.style.size == .large)
+        #expect(texts(model)[0] == "Hola a todos." && model.captions?.style.fontSize == 90)
         model.perform(.undo)
         #expect(texts(model)[0] == "Hola, amigos.")
     }
@@ -247,6 +247,47 @@ private actor Counter {
         #expect(texts(second).count == 3)
     }
 
+    @Test func hiddenCaptionsAreKeptButNeverShownNorExported() async throws {
+        let model = try await generated()
+        model.perform(.showCaptions)
+        #expect(texts(model).count == 3 && model.uncutCaptions.count == 3)
+        #expect(model.previewCaptions.isEmpty && model.finalCaptions.isEmpty)
+        #expect(model.captionFileInTheWay(of: URL(filePath: "/x.mp4")) == nil)
+        model.perform(.showCaptions)
+        #expect(model.previewCaptions.count == 3 && model.finalCaptions.count == 3)
+        model.perform(.showCaptions)
+        model.generateCaptions()
+        await model.settleCaptions()
+        #expect(model.captions?.style.isVisible == true)
+    }
+
+    @Test func draggingAStyleControlIsOneUndoStep() async throws {
+        let model = try await generated()
+        for size in [61.0, 70, 80] { model.editStyle(\.fontSize) { $0.fontSize = size } }
+        model.editStyle(\.textColor) { $0.textColor = .black }
+        #expect(model.captions?.style.fontSize == 80 && model.captions?.style.textColor == .black)
+        model.perform(.undo)
+        #expect(model.captions?.style.fontSize == 80 && model.captions?.style.textColor == .white)
+        model.perform(.undo)
+        #expect(model.captions?.style == CaptionStyle())
+        model.perform(.redo)
+        #expect(model.captions?.style.fontSize == 80)
+    }
+
+    @Test func smartColourLooksBehindEveryCaption() async throws {
+        let model = try await generated()
+        #expect(model.shownSamples.isEmpty)
+        model.editStyle(\.adaptsColor) { $0.adaptsColor = true }
+        await model.settleBackdrops()
+        #expect(model.backdrops.missing(for: model.previewCaptions, map: model.finalMap).isEmpty)
+        for time in [0.5, 4, 9] {
+            model.seek(to: time)
+            #expect(model.shownSamples.count == 3)
+        }
+        model.editStyle(\.adaptsColor) { $0.adaptsColor = false }
+        #expect(model.shownSamples.isEmpty)
+    }
+
     @Test func movingTheCaptionIsOneUndoStep() async throws {
         let model = try await generated()
         model.moveCaptions(to: CaptionStyle.Place(x: 0.2, y: 0.8))
@@ -284,7 +325,14 @@ private actor Counter {
         #expect(!model.isEnabled(.splitCaption) && !model.isEnabled(.deleteCaption))
         model.perform(.toggleCaptions)
         model.selectCaption(try #require(model.captions).captions[1].id)
+        // Recién elegido, el vídeo está en su principio y ya se puede partir.
+        #expect(model.isEnabled(.splitCaption))
+        model.perform(.splitCaption)
+        #expect(texts(model) == ["Hola a todos.", "Hoy", "cortamos vídeos.", "Adiós."])
+        model.perform(.undo)
+        model.selectCaption(try #require(model.captions).captions[2].id)
         #expect(!model.isEnabled(.splitCaption))
+        model.selectCaption(try #require(model.captions).captions[1].id)
         model.seek(to: 4.1)
         model.perform(.splitCaption)
         #expect(texts(model) == ["Hola a todos.", "Hoy", "cortamos vídeos.", "Adiós."])

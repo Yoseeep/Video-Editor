@@ -7,13 +7,14 @@ struct PlayerView: NSViewRepresentable {
     let player: AVPlayer
     let caption: String?
     let style: CaptionStyle
+    let samples: [VideoSample]
     /// Sin esto, el subtítulo no se puede arrastrar.
     let onMove: ((CaptionStyle.Place) -> Void)?
 
     func makeNSView(context: Context) -> PlayerNSView { PlayerNSView(player: player) }
     func updateNSView(_ view: PlayerNSView, context: Context) {
         view.onMove = onMove
-        view.show(caption, style: style)
+        view.show(caption, style: style, over: samples)
     }
 }
 
@@ -24,12 +25,13 @@ final class PlayerNSView: NSView {
     private var observation: NSKeyValueObservation?
     private var caption: String?
     private var style = CaptionStyle()
+    private var samples: [VideoSample] = []
     /// Mientras se arrastra: a qué distancia del centro se cogió y el estilo que se va viendo.
     private var drag: (grip: CGVector, style: CaptionStyle?)?
     var onMove: ((CaptionStyle.Place) -> Void)? {
         didSet { if (onMove == nil) != (oldValue == nil) { window?.invalidateCursorRects(for: self) } }
     }
-    private var drawn: (caption: String?, style: CaptionStyle, area: CGRect, scale: CGFloat)?
+    private var drawn: (caption: String?, style: CaptionStyle, samples: [VideoSample], area: CGRect, scale: CGFloat)?
 
     var videoRect: CGRect { playerLayer.videoRect }
     var captionFrame: CGRect? { captionLayer.contents == nil ? nil : captionLayer.frame }
@@ -59,7 +61,8 @@ final class PlayerNSView: NSView {
         redraw()
     }
 
-    func show(_ caption: String?, style: CaptionStyle) {
+    func show(_ caption: String?, style: CaptionStyle, over samples: [VideoSample] = []) {
+        self.samples = samples
         self.caption = caption
         self.style = style
         redraw()
@@ -102,14 +105,14 @@ final class PlayerNSView: NSView {
     private func redraw() {
         let style = drag?.style ?? style
         let area = videoRect, scale = window?.backingScaleFactor ?? 2
-        if let drawn, drawn.caption == caption, drawn.style == style, drawn.area == area, drawn.scale == scale { return }
-        drawn = (caption, style, area, scale)
+        if let drawn, drawn.caption == caption, drawn.style == style, drawn.samples == samples, drawn.area == area, drawn.scale == scale { return }
+        drawn = (caption, style, samples, area, scale)
         defer { window?.invalidateCursorRects(for: self) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         let canvas = CGSize(width: area.width * scale, height: area.height * scale)
-        guard let caption, let image = CaptionRenderer.draw(caption, style: style, canvas: canvas) else {
+        guard let caption, let image = CaptionRenderer.draw(caption, style: style, canvas: canvas, over: samples) else {
             captionLayer.contents = nil
             return
         }

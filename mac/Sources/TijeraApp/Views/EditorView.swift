@@ -92,7 +92,7 @@ struct EditorView: View {
     }
 
     private var video: some View {
-        PlayerView(player: model.player, caption: model.shownCaption?.text, style: model.captions?.style ?? CaptionStyle(),
+        PlayerView(player: model.player, caption: model.shownCaption?.text, style: model.captions?.style ?? CaptionStyle(), samples: model.shownSamples,
                    onMove: model.canEditCaptions ? { model.moveCaptions(to: $0) } : nil)
             .clipShape(.rect(cornerRadius: 8))
             .overlay(alignment: .topLeading) {
