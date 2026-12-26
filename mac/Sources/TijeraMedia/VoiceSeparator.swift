@@ -4,7 +4,7 @@ import TijeraCore
 
 /// Separa la voz de lo demás con el aislador que trae macOS, sin salir del Mac.
 ///
-/// El fondo es lo que queda al restar la voz al sonido original.
+/// El fondo es lo que queda al restar la voz al sonido original, sin el resto de voz que se cuela en él.
 public enum VoiceSeparator {
     private static let sampleRate = 48_000.0
     private static let bitsPerChannel = 96_000
@@ -73,10 +73,18 @@ public enum VoiceSeparator {
         let voiceFile = try AVAudioFile(forWriting: voice, settings: settings)
         let backgroundFile = try AVAudioFile(forWriting: background, settings: settings)
         guard let rendered = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: AVAudioFrameCount(chunk)),
-              let rest = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk)) else { throw MediaError.separationFailed("") }
+              let rest = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(2 * chunk)) else { throw MediaError.separationFailed("") }
         // El retardo depende del número de canales.
         var skipped = Int((isolator.auAudioUnit.latency * format.sampleRate).rounded())
         var done: AVAudioFramePosition = 0
+        let channels = Int(format.channelCount)
+        var cleaner = BackgroundCleaner(channels: channels, sampleRate: format.sampleRate)
+        func write(_ clean: [[Float]]) throws {
+            guard !clean[0].isEmpty else { return }
+            rest.frameLength = AVAudioFrameCount(clean[0].count)
+            for (channel, samples) in clean.enumerated() { rest.floatChannelData![channel].update(from: samples, count: samples.count) }
+            try backgroundFile.write(from: rest)
+        }
         while done < total {
             if isCancelled() { throw CancellationError() }
             let count = skipped > 0 ? min(chunk, skipped) : Int(min(AVAudioFramePosition(chunk), total - done))
@@ -85,16 +93,15 @@ public enum VoiceSeparator {
             }
             if skipped > 0 { skipped -= count; continue }
             try voiceFile.write(from: rendered)
-            rest.frameLength = AVAudioFrameCount(count)
-            for channel in 0..<Int(format.channelCount) {
-                let original = dry.first(count, channel: channel), voice = rendered.floatChannelData![channel], out = rest.floatChannelData![channel]
-                for index in 0..<count { out[index] = original[original.startIndex + index] - voice[index] }
-            }
+            let voices = (0..<channels).map { Array(UnsafeBufferPointer(start: rendered.floatChannelData![$0], count: count)) }
+            try write(cleaner.process(voice: voices, background: voices.enumerated().map { channel, voice in
+                zip(dry.first(count, channel: channel), voice).map { $0 - $1 }
+            }))
             dry.drop(count)
-            try backgroundFile.write(from: rest)
             done += AVAudioFramePosition(count)
             progress(Double(done) / Double(total))
         }
+        try write(cleaner.finish())
         try input.check()
         voiceFile.close()
         backgroundFile.close()

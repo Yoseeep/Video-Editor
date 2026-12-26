@@ -13,7 +13,8 @@ public enum TrackSource: Codable, Hashable, Sendable {
         switch self {
         case .original: nil
         case .voice(let id): "voz-\(id).m4a"
-        case .background(let id): "fondo-\(id).m4a"
+        // Las primeras versiones dejaban voz en «fondo-N.m4a». Con otro nombre, esos trabajos se separan de nuevo al abrirlos.
+        case .background(let id): "fondo-limpio-\(id).m4a"
         }
     }
 }

@@ -30,7 +30,7 @@ import TijeraCore
     private func separate(_ asset: AVAsset, into folder: URL) async throws -> (voice: [[Float]], background: [[Float]]) {
         let id = try #require(try await asset.loadTracks(withMediaType: .audio).first).trackID
         try await VoiceSeparator.separate(asset, trackID: id, into: folder) { _ in }
-        return (try Sounds.read(folder.appending(path: "voz-\(id).m4a")), try Sounds.read(folder.appending(path: "fondo-\(id).m4a")))
+        return (try Sounds.read(folder.appending(path: "voz-\(id).m4a")), try Sounds.read(folder.appending(path: "fondo-limpio-\(id).m4a")))
     }
 
     private func lag(_ a: [Float], _ b: [Float], from: Int) -> Int {
@@ -45,9 +45,25 @@ import TijeraCore
             #expect(Sounds.level(scene.mixed[channel][scene.pause]) - Sounds.level(voice[channel][scene.pause]) > 15)
             #expect(abs(lag(scene.clean, voice[channel], from: 24_000)) <= 1)
             #expect(abs(lag(scene.clean, voice[channel], from: scene.pause.upperBound + 24_000)) <= 1)
-            let difference = zip(scene.mixed[channel], zip(voice[channel], background[channel])).map { $0 - $1.0 - $1.1 }
-            #expect(Sounds.level(scene.mixed[channel]) - Sounds.level(difference) > 20)
+            // Sin nadie hablando, el fondo es el sonido original.
+            #expect(abs(Sounds.level(background[channel][scene.pause]) - Sounds.level(scene.mixed[channel][scene.pause])) < 1.5)
+            #expect(abs(lag(scene.mixed[channel], background[channel], from: scene.pause.lowerBound)) <= 1)
         }
+    }
+
+    /// En una habitación con eco, el aislador deja la voz en el fondo unos 10 dB por debajo.
+    @Test func voiceDoesNotLeakIntoTheBackground() async throws {
+        let dry = try Sounds.say("Hola, hoy vamos a ver cómo se quita el ruido.") + [Float](repeating: 0, count: 72_000)
+        let room = dry.indices.map { index in
+            dry[index] + [1_900, 3_700, 6_100, 9_500, 14_000].enumerated().reduce(Float(0)) { sum, echo in
+                index < echo.element ? sum : sum + dry[index - echo.element] * 0.35 * pow(0.7, Float(echo.offset))
+            }
+        }
+        let url = try FixtureMaker.folder().appending(path: "eco.wav")
+        try Sounds.write([room], to: url)
+        let (_, background) = try await separate(AVURLAsset(url: url), into: FixtureMaker.folder())
+        #expect(background[0].count == room.count)
+        #expect(Sounds.level(room) - Sounds.level(background[0]) > 20, "\(Sounds.level(room) - Sounds.level(background[0]))")
     }
 
     @Test func trackStartingLateKeepsItsPlace() async throws {

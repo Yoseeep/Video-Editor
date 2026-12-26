@@ -19,7 +19,7 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
             edit = AudioEdit(originals: [id])
             edit.split(id)
             try Sounds.write([Sounds.tone(1_000, duration)], to: folder.appending(path: "voz-\(id).m4a"), compressed: true)
-            try Sounds.write([Sounds.tone(3_000, duration)], to: folder.appending(path: "fondo-\(id).m4a"), compressed: true)
+            try Sounds.write([Sounds.tone(3_000, duration)], to: folder.appending(path: "fondo-limpio-\(id).m4a"), compressed: true)
             try Sounds.write([Sounds.tone(2_000, 2)], to: folder.appending(path: "toma-1.m4a"), compressed: true)
         }
 
