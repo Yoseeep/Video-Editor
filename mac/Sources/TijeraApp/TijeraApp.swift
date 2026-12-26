@@ -13,14 +13,22 @@ final class AppServices {
     var converterFolder: URL { folder.appending(path: "Conversor", directoryHint: .isDirectory) }
     let openWork = OpenWork()
     var openWindow: ((URL) -> Void)?
+    /// Los vídeos abiertos, para guardarlos al salir.
+    let models = NSHashTable<EditorModel>.weakObjects()
 
     private init() {
         store.sweep()
         // Las ayudas al pasar el puntero salen antes de lo normal. Solo en memoria: no guarda ninguna preferencia.
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 400])
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { AppServices.shared.store.sweep() }
+            MainActor.assumeIsolated { AppServices.shared.finish() }
         }
+    }
+
+    /// Primero se guarda todo: la limpieza borra los sonidos que ningún trabajo guardado menciona.
+    private func finish() {
+        models.allObjects.forEach { $0.stop() }
+        store.sweep()
     }
 
     func open(_ url: URL) {
@@ -80,6 +88,11 @@ private struct EditorCommands: Commands {
             // Los atajos de una tecla los atiende la ventana; aquí se muestran junto al nombre.
             ForEach([AppCommand.playPause, .toggleOriginal, .previous, .next, .cut, .keep, .cutAll, .previewJoin, .markStart, .markEnd, .markRange, .deselect, .toggleCaptions, .showCaptions, .showShortcuts]) { command in
                 Button("\(command.title)  (\(command.keyLabel))") { model?.perform(command) }
+                    .disabled(model?.isEnabled(command) != true)
+            }
+            Divider()
+            ForEach([AppCommand.separate, .nextTrack, .soloTrack, .muteTrack, .eraseInTrack, .removeTrack, .record, .removeTake]) { command in
+                Button("\(command == .separate && model?.isSplit == true ? L("track.join") : command.title)  (\(command.keyLabel))") { model?.perform(command) }
                     .disabled(model?.isEnabled(command) != true)
             }
             Divider()

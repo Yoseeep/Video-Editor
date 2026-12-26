@@ -97,4 +97,25 @@ import Testing
         #expect(!files.fileExists(atPath: store.folder(for: abandoned).path))
         #expect(files.fileExists(atPath: root.appending(path: "otra carpeta").path))
     }
+
+    @Test func oldProjectsOpenWithoutAudio() throws {
+        let store = ProjectStore(root: root), old = project("/v/a.mp4")
+        try store.save(old)
+        #expect(try !String(contentsOf: store.folder(for: old.id).appending(path: "project.json"), encoding: .utf8).contains("audio"))
+        #expect(try store.load(old.id).audio == nil)
+    }
+
+    @Test func sweepRemovesOnlyUnusedAudio() throws {
+        let store = ProjectStore(root: root)
+        var p = project("/v/a.mp4"), audio = AudioEdit(originals: [2])
+        audio.split(2)
+        audio.update(.voice(2)) { $0.add(Take(file: "toma-a.m4a", length: 1, range: TimeRange(start: 1, end: 2))) }
+        p.audio = audio
+        try store.save(p)
+        let kept = ["voz-2.m4a", "fondo-2.m4a", "toma-a.m4a", "otra.m4a"], gone = ["voz-3.m4a", "fondo-3.m4a", "toma-b.m4a", "separando-x-voz-2.m4a"]
+        for name in kept + gone { try Data("x".utf8).write(to: store.folder(for: p.id).appending(path: name)) }
+        store.sweep()
+        let left = try FileManager.default.contentsOfDirectory(atPath: store.folder(for: p.id).path)
+        #expect(Set(left) == Set(kept + ["project.json"]))
+    }
 }

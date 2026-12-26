@@ -33,6 +33,12 @@ struct EditorView: View {
                 }
             }
             .sheet(isPresented: $model.showsExport) { ExportSheet(model: model) }
+            .alert(L("take.captions.title"), isPresented: $model.asksToUpdateCaptions) {
+                Button(L("take.captions.confirm")) { model.updateCaptionsOfLastTake() }.keyboardShortcut(.defaultAction)
+                Button(L("take.captions.keep"), role: .cancel) {}
+            } message: {
+                Text(L("take.captions.message"))
+            }
             .navigationTitle(model.sourceURL?.lastPathComponent ?? "Tijera")
             .focusedSceneValue(\.editor, model)
             .dropDestination(for: URL.self) { urls, _ in
@@ -42,14 +48,16 @@ struct EditorView: View {
             }
             .onOpenURL(perform: open)
             .task { if let initial { model.begin { await $0.open(initial) } } }
-            .onAppear(perform: watchKeys)
+            .onAppear {
+                watchKeys()
+                services.models.add(model)
+            }
             .onDisappear {
                 if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
                 keyMonitor = nil
                 Task { await model.close() }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.checkSource() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stop() }
     }
 
     @ViewBuilder private var content: some View {
@@ -96,7 +104,17 @@ struct EditorView: View {
                    onMove: model.canEditCaptions ? { model.moveCaptions(to: $0) } : nil,
                    onLook: { if model.smartColorActs != $0 { model.smartColorActs = $0 } })
             .clipShape(.rect(cornerRadius: 8))
+            .overlay {
+                if case .countdown(let seconds) = model.takePhase {
+                    Text("\(seconds)")
+                        .font(.system(size: 110, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .shadow(radius: 12)
+                        .accessibilityLabel(L("take.countdown", seconds))
+                }
+            }
             .overlay(alignment: .topLeading) {
+                if case .recording = model.takePhase { badge(L("take.recording"), "record.circle", .red) }
                 if model.isPreviewingJoin { badge(L("editor.previewing"), "ear", .purple) }
             }
     }
@@ -107,7 +125,7 @@ struct EditorView: View {
                 .accessibilityLabel(AppCommand.playPause.title)
                 .help("\(AppCommand.playPause.title) (\(AppCommand.playPause.keyLabel))")
             Text("\(formatTime(model.shownTime.position)) / \(formatTime(model.shownTime.total))").monospacedDigit().lineLimit(1).fixedSize()
-            ViewSwitch(showsOriginal: $model.showsOriginal, hasCuts: !model.review.cuts.isEmpty)
+            ViewSwitch(showsOriginal: $model.showsOriginal, hasCuts: !model.review.cuts.isEmpty).disabled(model.takePhase.isBusy)
             KeyCap(AppCommand.toggleOriginal.keyLabel)
             CommandButton(command: .undo, model: model)
             CommandButton(command: .redo, model: model)
@@ -117,10 +135,14 @@ struct EditorView: View {
             Button { zoom(2) } label: { Image(systemName: "plus.magnifyingglass") }.accessibilityLabel(L("timeline.zoomIn")).help(L("timeline.zoomIn"))
         }
         VStack(alignment: .leading, spacing: 5) {
-            TimelineView(model: model, geometry: $geometry).frame(height: 110)
-            Text(L("editor.markHint")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            timeline
+            HStack(spacing: 10) {
+                Text(L("editor.markHint")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 0)
+                SeparationControl(model: model)
+            }
         }
-        SegmentBar(model: model)
+        if model.takePhase == .idle { SegmentBar(model: model) } else { TakeBar(model: model) }
         Divider()
         HStack(spacing: 16) {
             hint(.playPause)
@@ -142,6 +164,24 @@ struct EditorView: View {
         }
         .font(.callout)
         .lineLimit(1)
+    }
+
+    @ViewBuilder private var timeline: some View {
+        if model.showsTracks {
+            let height = TimelineNSView.height(lanes: model.visibleTracks.count)
+            ScrollView {
+                HStack(spacing: 8) {
+                    TrackHeaders(model: model).frame(width: 176).disabled(model.takePhase.isBusy)
+                    TimelineView(model: model, geometry: $geometry)
+                }
+                .frame(height: height)
+            }
+            .scrollDisabled(model.visibleTracks.count <= 2)
+            // Caben dos sin quitarle sitio al vídeo.
+            .frame(height: min(height, TimelineNSView.height(lanes: 2) + (model.visibleTracks.count > 2 ? 24 : 0)))
+        } else {
+            TimelineView(model: model, geometry: $geometry).frame(height: 110)
+        }
     }
 
     private func hint(_ command: AppCommand) -> some View {
@@ -207,6 +247,7 @@ struct EditorView: View {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard let window, event.window === window, window.attachedSheet == nil, !(window.firstResponder is NSText) else { return event }
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if model.takePhase != .idle, flags.isEmpty, model.takeKey(event.keyCode) { return nil }
             guard flags.isSubset(of: .shift), let characters = event.characters,
                   let command = AppCommand.matching(characters: characters, shift: flags.contains(.shift)) else {
                 if event.keyCode == 53, model.showsShortcuts { model.showsShortcuts = false; return nil }

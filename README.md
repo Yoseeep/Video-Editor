@@ -1,10 +1,9 @@
 # Video-Editor
 
-**Tijera** (nombre provisional) es un editor de vídeo que encuentra los silencios, te los enseña y corta solo los que apruebas. También pone subtítulos automáticos que puedes corregir. Los vídeos no salen de tu ordenador.
+**Tijera** (nombre provisional) es un editor de vídeo que encuentra los silencios, te los enseña y corta solo los que apruebas. También pone subtítulos automáticos que puedes corregir, separa la voz del ruido de fondo y permite regrabar una palabra. Los vídeos no salen de tu ordenador.
 
 - **App de Mac:** en construcción, en [`mac/`](mac). [Cómo instalarla y quitarla](docs/instalar.md).
-- **Versión web:** después de la app de Mac.
-- **Próximo:** separar la voz del ruido de fondo.
+- **Próximo:** la versión web.
 
 El [diseño](docs/superpowers/specs/2026-12-24-editor-video-design.md) explica qué hace y por qué.
 

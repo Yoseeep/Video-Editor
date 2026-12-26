@@ -16,7 +16,19 @@ struct TimelineView: NSViewRepresentable {
         if let geometry { view.adopt(geometry) }
         view.update(segments: model.review.segments, selection: model.selection, marked: model.markedRange,
                     envelope: model.envelope, duration: model.review.duration, position: model.position,
-                    skipsCuts: !model.showsOriginal)
+                    skipsCuts: !model.showsOriginal, lanes: lanes, active: model.currentTrack?.id)
+    }
+}
+
+private extension TimelineView {
+    /// Con una sola pista sin tocar no hace falta separar nada.
+    var lanes: [TimelineNSView.Lane] {
+        guard model.showsTracks || model.visibleTracks.contains(where: { !$0.erased.isEmpty || !$0.takes.isEmpty }) else { return [] }
+        return model.visibleTracks.map { track in
+            TimelineNSView.Lane(id: track.id, envelope: model.showsTracks ? model.trackEnvelopes[track.id] : model.envelope,
+                                erased: track.erased, takes: track.takes.map(\.range), volume: track.isMuted ? 0 : track.volume,
+                                isDimmed: track.isMuted && model.solo != track.id || model.solo.map { $0 != track.id } ?? false)
+        }
     }
 }
 
@@ -34,6 +46,17 @@ final class TimelineNSView: NSView {
     /// Va en su propia vista para no volver a dibujar la onda 30 veces por segundo.
     let playhead = Playhead()
 
+    /// Una pista de sonido, dibujada en su propia franja.
+    struct Lane: Equatable {
+        let id: TrackSource
+        var envelope: LevelEnvelope?
+        var erased: [TimeRange] = []
+        var takes: [TimeRange] = []
+        var volume = 1.0
+        var isDimmed = false
+    }
+    private var lanes: [Lane] = [], active: TrackSource?
+
     private enum Target: Equatable { case segment(UUID), marked }
     private enum Drag {
         /// `from` es el instante donde se pulsó.
@@ -41,7 +64,9 @@ final class TimelineNSView: NSView {
         case mark(from: Double)
     }
 
-    private let labelHeight = 22.0
+    static let labelHeight = 22.0, laneHeight = 56.0
+    static func height(lanes: Int) -> Double { labelHeight + Double(lanes) * laneHeight }
+    private var labelHeight: Double { Self.labelHeight }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -67,11 +92,13 @@ final class TimelineNSView: NSView {
         refresh()
     }
 
-    func update(segments: [Segment], selection: UUID?, marked: TimeRange?, envelope: LevelEnvelope?, duration: Double, position: Double, skipsCuts: Bool) {
+    func update(segments: [Segment], selection: UUID?, marked: TimeRange?, envelope: LevelEnvelope?, duration: Double, position: Double, skipsCuts: Bool,
+                lanes: [Lane] = [], active: TrackSource? = nil) {
         self.position = position
         defer { placePlayhead() }
         let isSame = segments == self.segments && selection == self.selection && marked == self.marked && envelope == self.envelope
             && duration == geometry.duration && bounds.width == geometry.width && skipsCuts == self.skipsCuts
+            && lanes == self.lanes && active == self.active
         guard !isSame else { return }
         if selection != self.selection, let segment = segments.first(where: { $0.id == selection }) {
             setGeometry(geometry.revealing(segment.range.start))
@@ -80,6 +107,8 @@ final class TimelineNSView: NSView {
         self.selection = selection
         self.skipsCuts = skipsCuts
         self.envelope = envelope
+        self.lanes = lanes
+        self.active = active
         if duration != geometry.duration || bounds.width != geometry.width {
             setGeometry(TimelineGeometry(duration: duration, width: bounds.width, zoom: geometry.zoom, offset: geometry.offset))
         }
@@ -136,14 +165,54 @@ final class TimelineNSView: NSView {
         drawWave()
         for (index, segment) in segments.enumerated() { draw(segment, number: index + 1) }
         if let marked {
-            fill(marked, .controlAccentColor, alpha: 0.3)
+            // Lo marcado vale para la pista elegida o, al cortar, para todo.
+            fill(marked, .controlAccentColor, alpha: lanes.count > 1 ? 0.12 : 0.3)
+            if lanes.count > 1, let index = lanes.firstIndex(where: { $0.id == active }) { fill(marked, .controlAccentColor, alpha: 0.3, in: area(of: index)) }
             drawHandles(marked, .controlAccentColor)
         }
     }
 
+    private func area(of index: Int) -> NSRect {
+        let height = (bounds.height - labelHeight) / Double(max(lanes.count, 1))
+        return NSRect(x: 0, y: labelHeight + Double(index) * height, width: bounds.width, height: height)
+    }
+
     private func drawWave() {
+        guard !lanes.isEmpty else { return drawWave(envelope, in: area(of: 0), volume: 1, color: .secondaryLabelColor) }
+        for (index, lane) in lanes.enumerated() {
+            let area = area(of: index)
+            if lanes.count > 1, lane.id == active {
+                NSColor.controlAccentColor.withAlphaComponent(0.08).setFill()
+                area.fill(using: .sourceOver)
+            }
+            drawWave(lane.envelope, in: area, volume: lane.volume, color: lane.isDimmed ? .quaternaryLabelColor : .secondaryLabelColor)
+            for range in lane.erased { drawPatch(range, L("timeline.erased"), .systemGray, in: area) }
+            for range in lane.takes { drawPatch(range, L("timeline.take"), .systemPurple, in: area) }
+            if index > 0 {
+                NSColor.separatorColor.setFill()
+                NSRect(x: 0, y: area.minY, width: area.width, height: 1).fill()
+            }
+        }
+    }
+
+    /// Tapa la onda donde ya no suena.
+    private func drawPatch(_ range: TimeRange, _ text: String, _ color: NSColor, in area: NSRect) {
+        let x = geometry.x(for: range.start), width = max(geometry.x(for: range.end) - x, 2)
+        guard x < bounds.width, x + width > 0 else { return }
+        let patch = NSRect(x: x, y: area.minY + 3, width: width, height: area.height - 6)
+        let path = NSBezierPath(roundedRect: patch, xRadius: 4, yRadius: 4)
+        NSColor.textBackgroundColor.setFill()
+        path.fill()
+        color.withAlphaComponent(0.25).setFill()
+        path.fill()
+        let label = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor])
+        let size = label.size()
+        if size.width + 6 <= width { label.draw(at: NSPoint(x: x + (width - size.width) / 2, y: patch.midY - size.height / 2)) }
+    }
+
+    private func drawWave(_ envelope: LevelEnvelope?, in area: NSRect, volume: Double, color: NSColor) {
         guard let envelope, !envelope.levels.isEmpty else { return }
-        let area = NSRect(x: 0, y: labelHeight, width: bounds.width, height: bounds.height - labelHeight)
+        let gain = Float(20 * log10(max(volume, 0.001)))
         let path = NSBezierPath()
         for column in 0..<Int(bounds.width) {
             let first = Int(geometry.time(at: Double(column)) / envelope.windowDuration)
@@ -153,17 +222,17 @@ final class TimelineNSView: NSView {
             let end = min(last, envelope.levels.count), step = max(1, (end - first) / 60)
             var peak = LevelEnvelope.minimumLevel
             for index in stride(from: first, to: end, by: step) { peak = max(peak, envelope.levels[index]) }
-            let height = max(1, Double(max(0, (peak + 60) / 60)) * (area.height - 8))
+            let height = max(1, Double(min(max(0, (peak + gain + 60) / 60), 1)) * (area.height - 8))
             path.appendRect(NSRect(x: Double(column), y: area.midY - height / 2, width: 1, height: height))
         }
-        NSColor.secondaryLabelColor.setFill()
+        color.setFill()
         path.fill()
     }
 
-    private func fill(_ range: TimeRange, _ color: NSColor, alpha: Double) {
+    private func fill(_ range: TimeRange, _ color: NSColor, alpha: Double, in area: NSRect? = nil) {
         let x = geometry.x(for: range.start), width = max(geometry.x(for: range.end) - x, 2)
         color.withAlphaComponent(alpha).setFill()
-        NSRect(x: x, y: 0, width: width, height: bounds.height).fill(using: .sourceOver)
+        NSRect(x: x, y: area?.minY ?? 0, width: width, height: area?.height ?? bounds.height).fill(using: .sourceOver)
     }
 
     /// Con los cortes puestos, lo recortado se ve tachado porque la reproducción se lo salta.
@@ -228,7 +297,10 @@ final class TimelineNSView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        let x = convert(event.locationInWindow, from: nil).x, time = geometry.time(at: x)
+        // Con una toma a medias, un clic suelto no debe cambiar nada, y menos descartarla.
+        guard model?.takePhase.isBusy != true else { return }
+        let point = convert(event.locationInWindow, from: nil), x = point.x, time = geometry.time(at: x)
+        if lanes.count > 1, let index = lanes.indices.first(where: { area(of: $0).contains(point) }) { model?.activeTrack = lanes[index].id }
         if let (target, range) = adjustable, let part = geometry.part(of: range, at: x) {
             drag = .move(target, part, original: range, from: time)
         } else if let hit = segments.first(where: { $0.range.start <= time && time <= $0.range.end }) {
@@ -283,7 +355,7 @@ final class TimelineNSView: NSView {
     }
 
     private func setMarked(_ range: TimeRange) {
-        guard range.duration > 0 else { return }
+        guard range.duration > 0, model?.takePhase.isBusy != true else { return }
         marked = range
         model?.markedRange = range
     }
