@@ -227,12 +227,24 @@ extension Double {
 struct WindowReader: NSViewRepresentable {
     let found: (NSWindow?) -> Void
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        Task { @MainActor in found(view.window) }
+    func makeNSView(context: Context) -> Probe {
+        let view = Probe()
+        view.found = found
         return view
     }
-    func updateNSView(_ view: NSView, context: Context) {}
+
+    func updateNSView(_ view: Probe, context: Context) {}
+
+    final class Probe: NSView {
+        var found: (NSWindow?) -> Void = { _ in }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            // Fuera de la actualización de la vista, que es quien lo está moviendo.
+            Task { found(window) }
+        }
+    }
 }
 
 extension FocusedValues {
