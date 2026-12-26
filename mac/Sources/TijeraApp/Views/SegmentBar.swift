@@ -21,6 +21,7 @@ struct SegmentBar: View {
                     if model.currentTrack != nil {
                         CommandButton(command: .eraseInTrack, model: model, title: model.isMarkErased ? L("track.restore") : model.showsTracks ? nil : L("track.erase.single"))
                     }
+                    if model.isEnabled(.removeTake) { CommandButton(command: .removeTake, model: model) }
                     if model.currentTrack != nil { CommandButton(command: .record, model: model) }
                     CommandButton(command: .markRange, model: model, tint: .red)
                 } else {

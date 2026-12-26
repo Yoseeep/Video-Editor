@@ -71,6 +71,9 @@ struct SeparationControl: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            if model.audio?.hasRemovedTracks == true {
+                Button(L("track.recover")) { model.editAudio { $0.restoreTracks() } }.disabled(model.takePhase.isBusy)
+            }
             switch model.separation {
             case .working(let value):
                 ProgressView(value: value).frame(width: 90)

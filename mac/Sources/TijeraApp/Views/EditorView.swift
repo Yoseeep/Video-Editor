@@ -48,14 +48,16 @@ struct EditorView: View {
             }
             .onOpenURL(perform: open)
             .task { if let initial { model.begin { await $0.open(initial) } } }
-            .onAppear(perform: watchKeys)
+            .onAppear {
+                watchKeys()
+                services.models.add(model)
+            }
             .onDisappear {
                 if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
                 keyMonitor = nil
                 Task { await model.close() }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.checkSource() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in model.stop() }
     }
 
     @ViewBuilder private var content: some View {
@@ -123,7 +125,7 @@ struct EditorView: View {
                 .accessibilityLabel(AppCommand.playPause.title)
                 .help("\(AppCommand.playPause.title) (\(AppCommand.playPause.keyLabel))")
             Text("\(formatTime(model.shownTime.position)) / \(formatTime(model.shownTime.total))").monospacedDigit().lineLimit(1).fixedSize()
-            ViewSwitch(showsOriginal: $model.showsOriginal, hasCuts: !model.review.cuts.isEmpty)
+            ViewSwitch(showsOriginal: $model.showsOriginal, hasCuts: !model.review.cuts.isEmpty).disabled(model.takePhase.isBusy)
             KeyCap(AppCommand.toggleOriginal.keyLabel)
             CommandButton(command: .undo, model: model)
             CommandButton(command: .redo, model: model)
@@ -169,7 +171,7 @@ struct EditorView: View {
             let height = TimelineNSView.height(lanes: model.visibleTracks.count)
             ScrollView {
                 HStack(spacing: 8) {
-                    TrackHeaders(model: model).frame(width: 176)
+                    TrackHeaders(model: model).frame(width: 176).disabled(model.takePhase.isBusy)
                     TimelineView(model: model, geometry: $geometry)
                 }
                 .frame(height: height)

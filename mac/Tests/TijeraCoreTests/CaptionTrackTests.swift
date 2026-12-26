@@ -146,11 +146,25 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
 
     @Test mutating func aNewTakeReplacesItsWords() {
         track.replace(r(2, 3), with: [Word(text: "diez", range: r(2.1, 2.8))])
-        #expect(track.captions.map(\.text) == ["uno diez tres", "cuatro cinco"] && track.captions[1].id == second && track.hasCorrections)
+        #expect(track.captions.map(\.text) == ["uno diez tres", "cuatro cinco"] && track.captions[1].id == second)
         track.replace(r(6, 8), with: [])
         #expect(track.captions.map(\.text) == ["uno diez tres"])
         track.replace(r(8, 9), with: [Word(text: "Adiós.", range: r(8, 9))])
         #expect(track.captions.map(\.text) == ["uno diez tres", "Adiós."])
+    }
+
+    @Test mutating func aNewTakeKeepsHandCorrections() {
+        track.setText(first, "Uno, dos y tres")
+        track.replace(r(3, 4), with: [Word(text: "diez", range: r(3, 4))])
+        #expect(track.captions[0].text == "Uno, dos y diez")
+        track.setText(second, "Cuatro CINCO")
+        track.replace(r(6, 7), with: [Word(text: "nueve", range: r(6, 7))])
+        #expect(track.captions[1].text == "nueve CINCO")
+    }
+
+    @Test mutating func wordsHalfwayStayWithoutOverlapping() {
+        track.replace(r(1.8, 3.1), with: [Word(text: "diez", range: r(1.8, 3))])
+        #expect(track.captions[0].words == [Word(text: "uno", range: r(1, 1.8)), Word(text: "diez", range: r(1.8, 3)), Word(text: "tres", range: r(3.1, 4))])
     }
 
     @Test mutating func sameTextIsNotACorrection() {

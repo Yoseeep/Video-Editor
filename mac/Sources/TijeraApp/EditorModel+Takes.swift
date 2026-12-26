@@ -103,6 +103,7 @@ extension EditorModel {
                 for seconds in [3, 2, 1] {
                     takePhase = .countdown(seconds)
                     try await Task.sleep(for: recording.countdownStep)
+                    if recorder.isLost() { throw MediaError.noMicrophone }
                 }
                 takeMark = try await startVideo(at: range.start)
                 try await follow(recorder, until: range.duration + Self.overtime)
@@ -134,7 +135,7 @@ extension EditorModel {
         guard let mark = takeMark else { return }
         while true {
             try await Task.sleep(for: .milliseconds(50))
-            if recorder.isLost { throw MediaError.noMicrophone }
+            if recorder.isLost(since: mark) { throw MediaError.noMicrophone }
             let elapsed = TakeRecorder.now - mark
             if elapsed >= limit { return finishTake() }
             takePhase = .recording(max(elapsed, 0))
@@ -147,16 +148,21 @@ extension EditorModel {
         stopVideo()
         takeRecorder = nil
         let name = "toma-\(UUID().uuidString).m4a"
+        let file = folder.appending(path: name)
         takeTask = Task {
+            var isKept = false
+            defer { if !isKept { try? FileManager.default.removeItem(at: file) } }
             do {
-                let length = try recorder.finish(from: mark, to: folder.appending(path: name))
-                let envelope = try await AudioAnalyzer.envelope(of: AVURLAsset(url: folder.appending(path: name))) { _ in }
+                // Una toma larga tarda en guardarse.
+                let length = try await Task.detached { try recorder.finish(from: mark, to: file) }.value
+                let envelope = try await AudioAnalyzer.envelope(of: AVURLAsset(url: file)) { _ in }
                 try Task.checkCancellation()
                 var take = Take(file: name, length: length, range: target.range)
                 if let level = envelope?.speechLevel(), let voice = voiceLevel(around: target) { take.gain = matchingGain(take: level, voice: voice) }
                 // Lo normal es tardar un poco en parar: si lo que sobra no lleva voz, se propone recortarlo.
                 let isTailQuiet = envelope?.isQuiet(in: TimeRange(start: target.range.duration, end: max(length, target.range.duration))) == true
                 takePhase = .review(take, extends: isTailQuiet && take.fit != .fits ? false : nil)
+                isKept = true
                 listenToTake()
             } catch {
                 if !Task.isCancelled { failTake(error) }
@@ -215,7 +221,10 @@ extension EditorModel {
         editAudio { $0.add(take, to: target.track) }
         markedRange = nil
         lastTake = (take, history.current)
-        asksToUpdateCaptions = captions?.captions.contains { $0.range.overlaps(take.range) } == true
+        // Si la app se cierra de golpe, la limpieza no debe tomarla por un archivo suelto.
+        saveNow()
+        let isSubtitled = captions?.captions.contains { $0.range.overlaps(take.range) } == true
+        if canEditCaptions { asksToUpdateCaptions = isSubtitled } else { asksLater = isSubtitled }
     }
 
     func repeatTake() {
@@ -250,29 +259,35 @@ extension EditorModel {
 
     /// Escucha la última toma y cambia los subtítulos de su tramo.
     func updateCaptionsOfLastTake() {
-        guard let (take, result) = lastTake, let folder = audioFolder, let language = captions?.language, canEditCaptions else { return }
+        guard let (take, result) = lastTake, let language = captions?.language, canEditCaptions else { return }
         commitDraft()
         captionPhase = .working(.listening(0))
         let lineLength = CaptionRenderer.lineLength(for: videoSize)
         captionTask = Task {
+            defer {
+                if asksLater { asksToUpdateCaptions = !Task.isCancelled }
+                asksLater = false
+            }
             do {
-                let heard = try await transcribe(AVURLAsset(url: folder.appending(path: take.file)), Locale(identifier: language)) { [weak self] step in
-                    Task { @MainActor in if case .working = self?.captionPhase { self?.captionPhase = .working(step) } }
-                }
+                let words = try await self.words(in: take, language)
                 try Task.checkCancellation()
-                let words = heard.compactMap { word -> Word? in
-                    let start = word.range.start - take.offset + take.range.start, end = min(start + word.range.duration, take.range.end)
-                    return end > start ? Word(text: word.text, range: TimeRange(start: start, end: end)) : nil
-                }
+                // Mejor los de antes que ninguno.
+                guard !words.isEmpty else { return captionsFailed(L("take.captions.nothing")) }
                 captionPhase = .idle
                 // Mientras se escuchaba, la toma se ha podido deshacer.
                 guard audio?.files.contains(take.file) == true else { return }
                 // Si no se ha hecho nada más, se deshace junto con la toma.
                 replaceCaptions(joining: history.current == result) { $0.replace(take.range, with: words, lineLength: lineLength) }
             } catch {
-                if !Task.isCancelled { captionPhase = .failed(describe(error)) }
+                if !Task.isCancelled { captionsFailed(describe(error)) }
             }
         }
+    }
+
+    /// El aviso está en el panel de subtítulos, que puede estar cerrado.
+    private func captionsFailed(_ message: String) {
+        captionPhase = .failed(message)
+        showsCaptions = true
     }
 }
 

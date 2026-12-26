@@ -82,6 +82,8 @@ final class EditorModel {
     var takePhase = TakePhase.idle
     /// Los subtítulos de un tramo recién regrabado se pueden poner al día.
     var asksToUpdateCaptions = false
+    /// La pregunta espera a que termine la transcripción en marcha.
+    @ObservationIgnored var asksLater = false
     @ObservationIgnored var takeTask: Task<Void, Never>?
     @ObservationIgnored var takeRecorder: TakeRecorder?
     @ObservationIgnored var takeMark: Double?
@@ -413,6 +415,7 @@ final class EditorModel {
         case .soloTrack, .muteTrack: showsTracks
         case .eraseInTrack: markedRange != nil && currentTrack != nil
         case .record: canRecord
+        case .removeTake: markedRange.map { currentTrack?.hasTakes(in: $0) == true } ?? false
         }
     }
 
@@ -456,6 +459,7 @@ final class EditorModel {
         case .removeTrack: if let currentTrack { removeTrack(currentTrack.id) }
         case .eraseInTrack: eraseMarkedRange()
         case .record: startTake()
+        case .removeTake: if let markedRange, let currentTrack { editAudio { $0.update(currentTrack.id) { $0.removeTakes(in: markedRange) } } }
         }
     }
 
@@ -505,6 +509,7 @@ final class EditorModel {
     }
 
     func select(_ segment: Segment) {
+        guard !takePhase.isBusy else { return }
         selection = segment.id
         markedRange = nil
         // Un poco antes, para oír cómo se llega al silencio.
@@ -512,6 +517,7 @@ final class EditorModel {
     }
 
     private func change(_ edit: (inout ReviewState) -> Void) {
+        guard !takePhase.isBusy else { return }
         let cuts = review.cuts
         history.apply { edit(&$0.review) }
         afterChange(from: cuts)

@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Foundation
 import Testing
@@ -11,7 +12,7 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
     let store = ProjectStore(root: FileManager.default.temporaryDirectory.appending(path: "tijera-tomas-\(UUID().uuidString)"))
 
     /// Un tono de 2000 Hz. El micrófono simulado lo entrega de golpe, como si llevara sonando desde que se abrió.
-    private func opened(seconds: Double = 30, allowed: Bool = true, error: MediaError? = nil, isUnplugged: Bool = false,
+    private func opened(seconds: Double = 60, allowed: Bool = true, error: MediaError? = nil, isUnplugged: Bool = false,
                         words: [Word] = []) async throws -> EditorModel {
         let recording = Recording(requestAccess: { allowed }, microphone: {
             FakeMicrophone(Sounds.tone(2_000, seconds), error: error, isUnplugged: isUnplugged) { TakeRecorder.now }
@@ -58,7 +59,7 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
     @Test func acceptedTakeReplacesTheVoice() async throws {
         let model = try await opened()
         let take = try await reviewed(model)
-        #expect(take.range == r(3, 5) && take.length > 20 && files(model) == [take.file])
+        #expect(take.range == r(3, 5) && take.fit != .fits && files(model) == [take.file])
         // Dura más que el tramo: hay que elegir antes de aceptar.
         #expect(!model.canAcceptTake)
         model.acceptTake()
@@ -138,6 +139,62 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
         model.perform(.playPause)
         await model.settleTake()
         #expect(files(model).count == 1 && files(model) != [first.file])
+    }
+
+    /// Un clic suelto en la línea de tiempo o en las pistas no toca nada.
+    @Test func clicksDoNotDisturbATake() async throws {
+        let model = try await opened(), before = model.history.current
+        let take = try await reviewed(model)
+        let view = TimelineNSView(frame: NSRect(x: 0, y: 0, width: 1_000, height: 100))
+        view.model = model
+        view.mouseDown(with: try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 900, y: 50), modifierFlags: [], timestamp: 0,
+                                                             windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        let track = try #require(model.currentTrack).id
+        model.toggleMute(track)
+        model.toggleSolo(track)
+        model.setVolume(0.3, of: track)
+        #expect(files(model) == [take.file] && model.history.current == before && model.solo == nil && model.markedRange == r(3, 5))
+        guard case .review = model.takePhase else { Issue.record("\(model.takePhase)"); return }
+    }
+
+    @Test func acceptedTakeIsSavedAtOnceAndCanBeRemoved() async throws {
+        let model = try await opened()
+        let take = try await reviewed(model)
+        model.fitTake(extending: false)
+        model.acceptTake()
+        store.sweep()
+        #expect(files(model) == [take.file])
+        #expect(!model.isEnabled(.removeTake))
+        model.markedRange = r(4, 4.5)
+        model.perform(.removeTake)
+        await model.settle()
+        #expect(model.audio?.tracks[0].takes.isEmpty == true)
+        let sound = try await heard(model)
+        #expect(Sounds.tone(440, in: sound, 3.1, 4.9) > -14)
+    }
+
+    @Test func captionsGeneratedLaterHearTheTake() async throws {
+        let model = try await opened(words: [Word(text: "gente.", range: r(0.2, 0.9))])
+        _ = try await reviewed(model, r(3, 4))
+        model.fitTake(extending: false)
+        model.acceptTake()
+        #expect(!model.asksToUpdateCaptions)
+        model.generateCaptions()
+        await model.settleCaptions()
+        #expect(model.captions?.captions.map(\.text) == ["Hola", "gente."])
+    }
+
+    @Test func captionsStayIfNothingIsHeard() async throws {
+        let model = try await opened()
+        model.generateCaptions()
+        await model.settleCaptions()
+        _ = try await reviewed(model, r(3, 4))
+        model.fitTake(extending: false)
+        model.acceptTake()
+        model.updateCaptionsOfLastTake()
+        await model.settleCaptions()
+        #expect(model.captions?.captions.map(\.text) == ["Hola", "mundo."] && model.showsCaptions)
+        #expect(model.captionPhase == .failed(L("take.captions.nothing")))
     }
 
     @Test func videoIsSilentWhileRecordingAndNothingElseWorks() async throws {

@@ -5,16 +5,19 @@ import TijeraCore
 /// De dónde sale el sonido de una toma. En las pruebas se cambia por uno simulado.
 public protocol Microphone: Sendable {
     /// Entrega el sonido con el instante, en segundos del reloj del Mac, en que empezó cada trozo.
-    func start(_ receive: @escaping @Sendable (AVAudioPCMBuffer, Double) -> Void, onLost: @escaping @Sendable () -> Void) throws
+    ///
+    /// `onInterrupted` avisa de que el micrófono se ha parado: con el instante en que vuelve a empezar, o con `nil` si se ha perdido.
+    func start(_ receive: @escaping @Sendable (AVAudioPCMBuffer, Double) -> Void, onInterrupted: @escaping @Sendable (Double?) -> Void) throws
     func stop()
 }
 
 /// El micrófono elegido en los ajustes del Mac.
 public final class SystemMicrophone: Microphone {
-    // `AVAudioEngine` admite que se use desde varios hilos.
+    // Todo lo del motor pasa por esta cola.
+    private let queue = DispatchQueue(label: "tijera.microfono")
     private nonisolated(unsafe) let engine = AVAudioEngine()
-    /// Solo se toca al empezar y al parar, que nunca coinciden.
     private nonisolated(unsafe) var observer: (any NSObjectProtocol)?
+    private nonisolated(unsafe) var restarts = 0
 
     public init() {}
 
@@ -23,26 +26,58 @@ public final class SystemMicrophone: Microphone {
         await AVCaptureDevice.requestAccess(for: .audio)
     }
 
-    public func start(_ receive: @escaping @Sendable (AVAudioPCMBuffer, Double) -> Void, onLost: @escaping @Sendable () -> Void) throws {
+    public func start(_ receive: @escaping @Sendable (AVAudioPCMBuffer, Double) -> Void, onInterrupted: @escaping @Sendable (Double?) -> Void) throws {
+        try queue.sync {
+            restarts = 0
+            // macOS para el motor si cambia el micrófono. Unos auriculares Bluetooth lo hacen siempre, al pasar a modo llamada.
+            observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+                self?.queue.async { self?.restart(receive, onInterrupted: onInterrupted) }
+            }
+            do {
+                try open(receive)
+            } catch {
+                close()
+                throw error
+            }
+        }
+    }
+
+    public func stop() {
+        queue.sync { close() }
+    }
+
+    private func restart(_ receive: @escaping @Sendable (AVAudioPCMBuffer, Double) -> Void, onInterrupted: @Sendable (Double?) -> Void) {
+        guard observer != nil, !engine.isRunning else { return }
+        restarts += 1
+        engine.inputNode.removeTap(onBus: 0)
+        onInterrupted(TakeRecorder.now)
+        do {
+            guard restarts < 10 else { throw MediaError.noMicrophone }
+            try open(receive)
+        } catch {
+            close()
+            onInterrupted(nil)
+        }
+    }
+
+    private func open(_ receive: @escaping @Sendable (AVAudioPCMBuffer, Double) -> Void) throws {
         guard AVCaptureDevice.default(for: .audio) != nil else { throw MediaError.noMicrophone }
         let input = engine.inputNode, format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw MediaError.noMicrophone }
         // Lo que tarda el sonido en llegar desde el micrófono: con Bluetooth se nota.
         let delay = input.presentationLatency
-        input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, time in
+        // Sin formato, usa el que tenga el micrófono en ese momento.
+        input.installTap(onBus: 0, bufferSize: 2048, format: nil) { buffer, time in
             receive(buffer, AVAudioTime.seconds(forHostTime: time.hostTime) - delay)
         }
-        // macOS para el motor si se desconecta el micrófono o se elige otro.
-        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { _ in onLost() }
         do {
             try engine.start()
         } catch {
-            stop()
             throw MediaError.recordingFailed(error.localizedDescription)
         }
     }
 
-    public func stop() {
+    private func close() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
         engine.inputNode.removeTap(onBus: 0)
@@ -55,10 +90,13 @@ public final class SystemMicrophone: Microphone {
 /// Hasta que termina solo está en memoria, así que cerrar la app a mitad no deja nada.
 public final class TakeRecorder: Sendable {
     private struct State {
-        var samples: [Float] = []
+        /// Una lista por canal.
+        var channels: [[Float]] = []
         var rate = 0.0
         /// Instante de la primera muestra.
         var start = 0.0
+        /// La última vez que el micrófono se paró y volvió a empezar.
+        var restarted = -Double.infinity
         var isLost = false
     }
 
@@ -73,12 +111,19 @@ public final class TakeRecorder: Sendable {
     /// El reloj con el que se marcan los instantes, en segundos.
     public static var now: Double { AVAudioTime.seconds(forHostTime: mach_absolute_time()) }
 
-    /// Se ha desconectado el micrófono mientras grababa.
-    public var isLost: Bool { state.withLock { $0.isLost } }
+    /// El micrófono se ha desconectado o, desde `mark`, ha dejado un hueco en la toma.
+    public func isLost(since mark: Double = .infinity) -> Bool {
+        state.withLock { $0.isLost || $0.restarted > mark }
+    }
 
     public func start() throws {
         state.withLock { $0 = State() }
-        try microphone.start({ [weak self] in self?.add($0, at: $1) }, onLost: { [weak self] in self?.state.withLock { $0.isLost = true } })
+        try microphone.start({ [weak self] in self?.add($0, at: $1) }, onInterrupted: { [weak self] time in
+            self?.state.withLock { state in
+                // Lo de antes puede venir de otro micrófono y a otra velocidad.
+                if let time { state = State(restarted: time) } else { state.isLost = true }
+            }
+        })
     }
 
     public func cancel() {
@@ -90,10 +135,12 @@ public final class TakeRecorder: Sendable {
     public func finish(from mark: Double, to file: URL) throws -> Double {
         microphone.stop()
         let take = state.withLock { state in defer { state = State() }; return state }
-        guard !take.isLost else { throw MediaError.noMicrophone }
+        guard !take.isLost, take.restarted <= mark else { throw MediaError.noMicrophone }
         // Si el micrófono tardó en arrancar, se rellena con silencio para no adelantar la voz.
         let skipped = Int(((mark - take.start) * take.rate).rounded())
-        let samples = skipped >= 0 ? Array(take.samples.dropFirst(skipped)) : [Float](repeating: 0, count: -skipped) + take.samples
+        let channels = take.channels.map { skipped >= 0 ? Array($0.dropFirst(skipped)) : [Float](repeating: 0, count: -skipped) + $0 }
+        // Muchos micrófonos dan dos canales iguales, y otros solo usan uno: se queda el que más suena en toda la toma.
+        let samples = channels.map { (samples: $0, energy: $0.reduce(0.0) { $0 + Double($1 * $1) }) }.max { $0.energy < $1.energy }?.samples ?? []
         guard take.rate > 0, Double(samples.count) / take.rate > 0.1 else { throw MediaError.recordingFailed("") }
         do {
             try write(samples, rate: take.rate, to: file)
@@ -105,14 +152,15 @@ public final class TakeRecorder: Sendable {
     }
 
     private func add(_ buffer: AVAudioPCMBuffer, at time: Double) {
-        guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else { return }
+        guard let data = buffer.floatChannelData, buffer.frameLength > 0 else { return }
         let count = Int(buffer.frameLength), stride = buffer.stride
-        // Muchos micrófonos dan dos canales iguales, y otros solo usan uno: se queda el que más suena.
-        let all = (0..<Int(buffer.format.channelCount)).map { channel in (0..<count).map { channels[channel][$0 * stride] } }
-        let loudest = all.max { $0.reduce(0) { $0 + $1 * $1 } < $1.reduce(0) { $0 + $1 * $1 } }!
+        let new = (0..<Int(buffer.format.channelCount)).map { channel in (0..<count).map { data[channel][$0 * stride] } }
         state.withLock { state in
-            if state.samples.isEmpty { (state.start, state.rate) = (time, buffer.format.sampleRate) }
-            state.samples += loudest
+            if state.channels.isEmpty {
+                (state.start, state.rate) = (time, buffer.format.sampleRate)
+                state.channels = Array(repeating: [], count: new.count)
+            }
+            for index in state.channels.indices where index < new.count { state.channels[index] += new[index] }
         }
     }
 

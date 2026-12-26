@@ -200,3 +200,6 @@
 "error.microphoneDenied" = "Tijera isn’t allowed to use the microphone.";
 "error.noMicrophone" = "There’s no microphone, or it was unplugged.";
 "error.recording" = "The recording failed. %@";
+"command.removeTake" = "Remove the take";
+"track.recover" = "Bring back removed tracks";
+"take.captions.nothing" = "I couldn’t make out any words in the take. The subtitles in that range stay as they were.";

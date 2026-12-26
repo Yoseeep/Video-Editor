@@ -297,6 +297,8 @@ final class TimelineNSView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        // Con una toma a medias, un clic suelto no debe cambiar nada, y menos descartarla.
+        guard model?.takePhase.isBusy != true else { return }
         let point = convert(event.locationInWindow, from: nil), x = point.x, time = geometry.time(at: x)
         if lanes.count > 1, let index = lanes.indices.first(where: { area(of: $0).contains(point) }) { model?.activeTrack = lanes[index].id }
         if let (target, range) = adjustable, let part = geometry.part(of: range, at: x) {
@@ -353,7 +355,7 @@ final class TimelineNSView: NSView {
     }
 
     private func setMarked(_ range: TimeRange) {
-        guard range.duration > 0 else { return }
+        guard range.duration > 0, model?.takePhase.isBusy != true else { return }
         marked = range
         model?.markedRange = range
     }

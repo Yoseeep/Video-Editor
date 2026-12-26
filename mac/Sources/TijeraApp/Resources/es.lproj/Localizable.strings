@@ -200,3 +200,6 @@
 "error.microphoneDenied" = "Tijera no tiene permiso para usar el micrófono.";
 "error.noMicrophone" = "No encuentro ningún micrófono, o se ha desconectado.";
 "error.recording" = "No se ha podido grabar. %@";
+"command.removeTake" = "Quitar la toma";
+"track.recover" = "Recuperar pistas quitadas";
+"take.captions.nothing" = "No he entendido nada en la toma. Los subtítulos de ese tramo se quedan como estaban.";

@@ -195,17 +195,14 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
         hasCorrections = true
     }
 
-    /// Lo une con el siguiente.
     /// Pone lo que se dice ahora en un tramo regrabado. Los subtítulos que toca se vuelven a repartir.
     public mutating func replace(_ range: TimeRange, with words: [Word], lineLength: Int = 42) {
         let touched = captions.filter { $0.range.overlaps(range) || $0.words.contains { $0.range.overlaps(range) } }
-        let kept = touched.flatMap(\.words).filter { !$0.range.overlaps(range) }
-        let new = CaptionBuilder.build((kept + words).sorted { $0.range.start < $1.range.start }, lineLength: lineLength)
+        let new = CaptionBuilder.build(touched.flatMap(\.spokenWords).replacing(range, with: words), lineLength: lineLength)
         captions = (captions.filter { caption in !touched.contains { $0.id == caption.id } } + new).sorted { $0.range.start < $1.range.start }
-        // Volver a generar escucharía otra vez el sonido original.
-        hasCorrections = true
     }
 
+    /// Lo une con el siguiente.
     public mutating func merge(_ id: UUID) {
         guard let index = index(of: id), index + 1 < captions.count else { return }
         let next = captions[index + 1]
@@ -234,6 +231,32 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
 
 private extension Word {
     var middle: Double { (range.start + range.end) / 2 }
+}
+
+private extension Caption {
+    /// Sus palabras tal como se leen. Si se corrigió el texto o los tiempos, se reparten por igual.
+    var spokenWords: [Word] {
+        if correctedText == nil, !isMoved { return words }
+        let texts = text.split(separator: " ").map(String.init)
+        if !isMoved, texts.count == words.count { return zip(texts, words).map { Word(text: $0, range: $1.range) } }
+        let step = range.duration / Double(max(texts.count, 1))
+        return texts.enumerated().map { index, text in
+            Word(text: text, range: TimeRange(start: range.start + Double(index) * step, end: range.start + Double(index + 1) * step))
+        }
+    }
+}
+
+extension [Word] {
+    /// Cambia lo que se dice en un tramo. Una palabra a caballo se queda si la mayor parte está fuera.
+    public func replacing(_ range: TimeRange, with words: [Word]) -> [Word] {
+        let kept = compactMap { word -> Word? in
+            guard word.range.overlaps(range) else { return word }
+            if word.middle < range.start { return Word(text: word.text, range: TimeRange(start: word.range.start, end: range.start)) }
+            if word.middle >= range.end { return Word(text: word.text, range: TimeRange(start: range.end, end: word.range.end)) }
+            return nil
+        }
+        return (kept + words).sorted { $0.range.start < $1.range.start }
+    }
 }
 
 extension [ShownCaption] {

@@ -111,6 +111,17 @@ private func take(_ a: Double, _ b: Double, length: Double? = nil) -> Take { Tak
         #expect(abs(extra - 0.2) < 0.001)
     }
 
+    @Test func takesAndTracksCanBeRecovered() {
+        var edit = split
+        edit.update(.voice(2)) { $0.add(take(1, 2)); $0.add(take(5, 6)); $0.removeTakes(in: r(1.5, 3)) }
+        #expect(edit[.voice(2)]?.takes.map(\.range) == [r(5, 6)] && edit[.voice(2)]?.silent == [r(5, 6)])
+        #expect(edit[.voice(2)]?.hasTakes(in: r(1, 2)) == false && edit[.voice(2)]?.hasTakes(in: r(4, 5.5)) == true)
+        edit.update(.background(2)) { $0.isRemoved = true }
+        #expect(edit.hasRemovedTracks)
+        edit.restoreTracks()
+        #expect(!edit.hasRemovedTracks)
+    }
+
     @Test func survivesSaving() throws {
         var edit = split
         edit.update(.voice(2)) { $0.add(take(1, 2)); $0.erase(r(3, 4)); $0.volume = 1.5 }

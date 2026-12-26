@@ -96,6 +96,13 @@ public struct AudioTrack: Codable, Identifiable, Equatable, Sendable {
         takes.removeAll { $0.id == id }
     }
 
+    public func hasTakes(in range: TimeRange) -> Bool { takes.contains { $0.range.overlaps(range) } }
+
+    /// Quita las tomas que toca y vuelve a sonar lo que había debajo.
+    public mutating func removeTakes(in range: TimeRange) {
+        takes.removeAll { $0.range.overlaps(range) }
+    }
+
     /// Dónde calla el sonido de la propia pista: lo borrado y lo que ocupan las tomas.
     public var silent: [TimeRange] { (erased + takes.map(\.range)).merged() }
 
@@ -153,6 +160,12 @@ public struct AudioEdit: Codable, Equatable, Sendable {
     public mutating func update(_ id: TrackSource, _ change: (inout AudioTrack) -> Void) {
         guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }
         change(&tracks[index])
+    }
+
+    public var hasRemovedTracks: Bool { tracks.contains(where: \.isRemoved) }
+
+    public mutating func restoreTracks() {
+        for index in tracks.indices { tracks[index].isRemoved = false }
     }
 
     /// Las pistas que suenan. Si la voz y el fondo están igual, suena el original, que no ha perdido calidad.

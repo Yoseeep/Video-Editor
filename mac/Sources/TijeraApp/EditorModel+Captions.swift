@@ -21,7 +21,7 @@ enum CaptionExport: String, CaseIterable {
 extension EditorModel {
     // MARK: Generar
 
-    /// Escucha el vídeo entero, sin tener en cuenta los cortes. Mientras tanto se puede seguir editando.
+    /// Escucha el vídeo entero, sin tener en cuenta los cortes, y las tomas que se hayan regrabado. Mientras tanto se puede seguir editando.
     func generateCaptions() {
         guard phase == .ready, let asset else { return }
         commitDraft()
@@ -33,10 +33,14 @@ extension EditorModel {
             await previous?.value
             guard !Task.isCancelled else { return }
             do {
-                let words = try await transcribe(asset, Locale(identifier: language)) { [weak self] step in
-                    Task { @MainActor in if case .working = self?.captionPhase { self?.captionPhase = .working(step) } }
+                var words = try await self.words(in: asset, language), heard: Set<UUID> = []
+                // También las que se acepten mientras tanto.
+                while let take = audibleTakes.first(where: { !heard.contains($0.id) }) {
+                    heard.insert(take.id)
+                    words = words.replacing(take.range, with: try await self.words(in: take, language))
                 }
                 try Task.checkCancellation()
+                asksLater = false
                 guard !words.isEmpty else { captionPhase = .nothingHeard; return }
                 commitDraft()
                 changeCaptions { track in
@@ -51,6 +55,24 @@ extension EditorModel {
             }
         }
     }
+
+    private func words(in asset: AVAsset, _ language: String) async throws -> [Word] {
+        try await transcribe(asset, Locale(identifier: language)) { [weak self] step in
+            Task { @MainActor in if case .working = self?.captionPhase { self?.captionPhase = .working(step) } }
+        }
+    }
+
+    /// Lo que se dice en una toma, con los tiempos del vídeo.
+    func words(in take: Take, _ language: String) async throws -> [Word] {
+        guard let audioFolder else { return [] }
+        return try await words(in: AVURLAsset(url: audioFolder.appending(path: take.file)), language).compactMap { word in
+            let start = max(word.range.start - take.offset + take.range.start, take.range.start)
+            let end = min(word.range.end - take.offset + take.range.start, take.range.end)
+            return end > start ? Word(text: word.text, range: TimeRange(start: start, end: end)) : nil
+        }
+    }
+
+    private var audibleTakes: [Take] { audio?.tracks.filter { !$0.isRemoved && !$0.isMuted }.flatMap(\.takes) ?? [] }
 
     func cancelCaptions() {
         captionTask?.cancel()

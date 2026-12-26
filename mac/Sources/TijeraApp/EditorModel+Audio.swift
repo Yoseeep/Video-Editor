@@ -39,6 +39,7 @@ extension EditorModel {
     // MARK: Editar
 
     func editAudio(merging part: String? = nil, _ change: (inout AudioEdit) -> Void) {
+        guard !takePhase.isBusy else { return }
         let old = audio
         apply(merging: part.map { AnyHashable($0) }) { if $0.audio != nil { change(&$0.audio!) } }
         audioChanged(from: old)
@@ -57,6 +58,7 @@ extension EditorModel {
     }
 
     func toggleSolo(_ source: TrackSource) {
+        guard !takePhase.isBusy else { return }
         solo = solo == source ? nil : source
     }
 
