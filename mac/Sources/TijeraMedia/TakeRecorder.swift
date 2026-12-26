@@ -1,0 +1,149 @@
+import AVFoundation
+import Synchronization
+import TijeraCore
+
+/// De dónde sale el sonido de una toma. En las pruebas se cambia por uno simulado.
+public protocol Microphone: Sendable {
+    /// Entrega el sonido con el instante, en segundos del reloj del Mac, en que empezó cada trozo.
+    func start(_ receive: @escaping @Sendable (AVAudioPCMBuffer, Double) -> Void, onLost: @escaping @Sendable () -> Void) throws
+    func stop()
+}
+
+/// El micrófono elegido en los ajustes del Mac.
+public final class SystemMicrophone: Microphone {
+    // `AVAudioEngine` admite que se use desde varios hilos.
+    private nonisolated(unsafe) let engine = AVAudioEngine()
+    private let observer = Mutex<(any NSObjectProtocol)?>(nil)
+
+    public init() {}
+
+    /// Pide permiso la primera vez. Después responde lo que se decidió.
+    public static func requestAccess() async -> Bool {
+        await AVCaptureDevice.requestAccess(for: .audio)
+    }
+
+    public func start(_ receive: @escaping @Sendable (AVAudioPCMBuffer, Double) -> Void, onLost: @escaping @Sendable () -> Void) throws {
+        guard AVCaptureDevice.default(for: .audio) != nil else { throw MediaError.noMicrophone }
+        let input = engine.inputNode, format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw MediaError.noMicrophone }
+        // Lo que tarda el sonido en llegar desde el micrófono: con Bluetooth se nota.
+        let delay = input.presentationLatency
+        input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, time in
+            receive(buffer, AVAudioTime.seconds(forHostTime: time.hostTime) - delay)
+        }
+        // macOS para el motor si se desconecta el micrófono o se elige otro.
+        let token = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { _ in onLost() }
+        observer.withLock { $0 = token }
+        do {
+            try engine.start()
+        } catch {
+            stop()
+            throw MediaError.recordingFailed(error.localizedDescription)
+        }
+    }
+
+    public func stop() {
+        observer.withLock { token in
+            if let token { NotificationCenter.default.removeObserver(token) }
+            token = nil
+        }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+    }
+}
+
+/// Graba una toma y la guarda ya colocada: su principio es el instante en que el vídeo echó a andar.
+///
+/// Hasta que termina solo está en memoria, así que cerrar la app a mitad no deja nada.
+public final class TakeRecorder: Sendable {
+    private struct State {
+        var samples: [Float] = []
+        var rate = 0.0
+        /// Instante de la primera muestra.
+        var start = 0.0
+        var isLost = false
+    }
+
+    private static let sampleRate = 48_000.0
+    private let microphone: any Microphone
+    private let state = Mutex(State())
+
+    public init(microphone: any Microphone = SystemMicrophone()) {
+        self.microphone = microphone
+    }
+
+    /// El reloj con el que se marcan los instantes, en segundos.
+    public static var now: Double { AVAudioTime.seconds(forHostTime: mach_absolute_time()) }
+
+    /// Se ha desconectado el micrófono mientras grababa.
+    public var isLost: Bool { state.withLock { $0.isLost } }
+
+    public func start() throws {
+        state.withLock { $0 = State() }
+        try microphone.start({ [weak self] in self?.add($0, at: $1) }, onLost: { [weak self] in self?.state.withLock { $0.isLost = true } })
+    }
+
+    public func cancel() {
+        microphone.stop()
+        state.withLock { $0 = State() }
+    }
+
+    /// Descarta lo anterior a `mark` y guarda el resto. Devuelve lo que dura.
+    public func finish(from mark: Double, to file: URL) throws -> Double {
+        microphone.stop()
+        let take = state.withLock { state in defer { state = State() }; return state }
+        guard !take.isLost else { throw MediaError.noMicrophone }
+        // Si el micrófono tardó en arrancar, se rellena con silencio para no adelantar la voz.
+        let skipped = Int(((mark - take.start) * take.rate).rounded())
+        let samples = skipped >= 0 ? Array(take.samples.dropFirst(skipped)) : [Float](repeating: 0, count: -skipped) + take.samples
+        guard take.rate > 0, Double(samples.count) / take.rate > 0.1 else { throw MediaError.recordingFailed("") }
+        do {
+            try write(samples, rate: take.rate, to: file)
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw MediaError.recordingFailed(error.localizedDescription)
+        }
+        return Double(samples.count) / take.rate
+    }
+
+    private func add(_ buffer: AVAudioPCMBuffer, at time: Double) {
+        guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else { return }
+        let count = Int(buffer.frameLength), stride = buffer.stride
+        // Muchos micrófonos dan dos canales iguales, y otros solo usan uno: se queda el que más suena.
+        let all = (0..<Int(buffer.format.channelCount)).map { channel in (0..<count).map { channels[channel][$0 * stride] } }
+        let loudest = all.max { $0.reduce(0) { $0 + $1 * $1 } < $1.reduce(0) { $0 + $1 * $1 } }!
+        state.withLock { state in
+            if state.samples.isEmpty { (state.start, state.rate) = (time, buffer.format.sampleRate) }
+            state.samples += loudest
+        }
+    }
+
+    private func write(_ samples: [Float], rate: Double, to file: URL) throws {
+        guard let source = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
+              let target = AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 1),
+              let input = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: AVAudioFrameCount(samples.count)),
+              let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: AVAudioFrameCount((Double(samples.count) * Self.sampleRate / rate).rounded(.up)) + 64),
+              let converter = AVAudioConverter(from: source, to: target) else { throw MediaError.recordingFailed("") }
+        input.frameLength = AVAudioFrameCount(samples.count)
+        input.floatChannelData![0].update(from: samples, count: samples.count)
+        nonisolated(unsafe) var isSent = false
+        nonisolated(unsafe) let whole = input
+        var failure: NSError?
+        converter.convert(to: output, error: &failure) { _, status in
+            status.pointee = isSent ? .endOfStream : .haveData
+            defer { isSent = true }
+            return isSent ? nil : whole
+        }
+        if let failure { throw failure }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let written = try AVAudioFile(forWriting: file, settings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: Self.sampleRate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 128_000])
+        try written.write(from: output)
+        written.close()
+    }
+}
+
+/// Cuánto hay que subir o bajar una toma para que suene como la voz de alrededor.
+public func matchingGain(take: Float, voice: Float) -> Double {
+    Double(pow(10, min(max(voice - take, -12), 12) / 20))
+}

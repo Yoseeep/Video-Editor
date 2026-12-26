@@ -113,9 +113,9 @@ SWIFT
 
   # Subtítulos: generar, corregir escribiendo letras que también son atajos, y exportar de las dos formas.
   if [ $language = es ]; then
-    voice=Mónica; text="Hola, bienvenidos al canal. [[slnc 1500]] Hoy vamos a cortar los silencios de un vídeo."; generate="Generar"; both="En la imagen y"; fixed="cada dedo cocido"; unreviewed="Sin revisar, de"; style="Estilo"; background="Fondo"; smart="Color inteligente"
+    voice=Mónica; text="Hola, bienvenidos al canal. [[slnc 1500]] Hoy vamos a cortar los silencios de un vídeo."; generate="Generar"; both="En la imagen y"; fixed="cada dedo cocido"; unreviewed="Sin revisar, de"; style="Estilo"; background="Fondo"; smart="Color inteligente"; solo="Escuchar solo esta pista"
   else
-    voice=Samantha; text="Hello and welcome to the channel. [[slnc 1500]] Today we are going to cut the silences of a video."; generate="Generate"; both="In the picture and"; fixed="decided codec disc"; unreviewed="Not reviewed, from"; style="Style"; background="Background"; smart="Smart color"
+    voice=Samantha; text="Hello and welcome to the channel. [[slnc 1500]] Today we are going to cut the silences of a video."; generate="Generate"; both="In the picture and"; fixed="decided codec disc"; unreviewed="Not reviewed, from"; style="Style"; background="Background"; smart="Smart color"; solo="Listen to this track only"
   fi
   mkdir -p "$RUNNER_TEMP/voz"; spoken="$RUNNER_TEMP/voz/Con voz $language.mov"
   voiced "$voice" "$text" "$spoken" || failed=1
@@ -146,6 +146,17 @@ SWIFT
   srt=$(ls "$RUNNER_TEMP"/voz/*.srt 2>/dev/null | grep "Con voz $language")
   [ -n "$srt" ] && { echo "== $srt"; cat "$srt"; }
   grep -q "$fixed" "${srt:-/dev/null}" 2>/dev/null || { echo "No se ha guardado la corrección en el .srt ($language)"; failed=1; }
+  key 'key code 53'; quit
+
+  # Pistas de sonido: separar la voz, callar el fondo y borrar un tramo solo en él.
+  noisy="$RUNNER_TEMP/voz/Pistas $language.mov"; cp "$spoken" "$noisy"
+  open -a "$app" "$noisy"; ready
+  key 'keystroke "v"'; shot "$language-12-separar" 1; key 'key code 36'
+  for try in $(seq 1 20); do sleep 2; control mirar AXButton "$solo" >/dev/null 2>&1 && break; done
+  shot "$language-13-pistas" 1
+  key 'keystroke "t"'; key 'keystroke "i"'; key 'key code 51'; key 'keystroke "a"'; shot "$language-14-borrado" 1
+  control mirar AXButton "$solo" >/dev/null || { echo "No se ha separado la voz"; failed=1; }
+  ls -l ~/Library/Application\ Support/$id/Trabajos/*/*.m4a || { echo "No están los archivos de la voz"; failed=1; }
   key 'key code 53'; quit
 
   # Silencios.

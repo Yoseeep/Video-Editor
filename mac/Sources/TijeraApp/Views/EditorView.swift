@@ -33,6 +33,12 @@ struct EditorView: View {
                 }
             }
             .sheet(isPresented: $model.showsExport) { ExportSheet(model: model) }
+            .alert(L("take.captions.title"), isPresented: $model.asksToUpdateCaptions) {
+                Button(L("take.captions.confirm")) { model.updateCaptionsOfLastTake() }.keyboardShortcut(.defaultAction)
+                Button(L("take.captions.keep"), role: .cancel) {}
+            } message: {
+                Text(L("take.captions.message"))
+            }
             .navigationTitle(model.sourceURL?.lastPathComponent ?? "Tijera")
             .focusedSceneValue(\.editor, model)
             .dropDestination(for: URL.self) { urls, _ in
@@ -96,7 +102,17 @@ struct EditorView: View {
                    onMove: model.canEditCaptions ? { model.moveCaptions(to: $0) } : nil,
                    onLook: { if model.smartColorActs != $0 { model.smartColorActs = $0 } })
             .clipShape(.rect(cornerRadius: 8))
+            .overlay {
+                if case .countdown(let seconds) = model.takePhase {
+                    Text("\(seconds)")
+                        .font(.system(size: 110, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .shadow(radius: 12)
+                        .accessibilityLabel(L("take.countdown", seconds))
+                }
+            }
             .overlay(alignment: .topLeading) {
+                if case .recording = model.takePhase { badge(L("take.recording"), "record.circle", .red) }
                 if model.isPreviewingJoin { badge(L("editor.previewing"), "ear", .purple) }
             }
     }
@@ -124,7 +140,7 @@ struct EditorView: View {
                 SeparationControl(model: model)
             }
         }
-        SegmentBar(model: model)
+        if model.takePhase == .idle { SegmentBar(model: model) } else { TakeBar(model: model) }
         Divider()
         HStack(spacing: 16) {
             hint(.playPause)
@@ -229,6 +245,7 @@ struct EditorView: View {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard let window, event.window === window, window.attachedSheet == nil, !(window.firstResponder is NSText) else { return event }
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if model.takePhase != .idle, flags.isEmpty, model.takeKey(event.keyCode) { return nil }
             guard flags.isSubset(of: .shift), let characters = event.characters,
                   let command = AppCommand.matching(characters: characters, shift: flags.contains(.shift)) else {
                 if event.keyCode == 53, model.showsShortcuts { model.showsShortcuts = false; return nil }

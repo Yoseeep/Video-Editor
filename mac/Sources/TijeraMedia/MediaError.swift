@@ -19,4 +19,8 @@ public enum MediaError: Error, Equatable {
     case captionFileFailed
     case separationFailed(String)
     case diskFull
+    case microphoneDenied
+    /// No hay ninguno, o se ha desconectado.
+    case noMicrophone
+    case recordingFailed(String)
 }

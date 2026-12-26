@@ -144,6 +144,15 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
         #expect(track.captions.isEmpty)
     }
 
+    @Test mutating func aNewTakeReplacesItsWords() {
+        track.replace(r(2, 3), with: [Word(text: "diez", range: r(2.1, 2.8))])
+        #expect(track.captions.map(\.text) == ["uno diez tres", "cuatro cinco"] && track.captions[1].id == second && track.hasCorrections)
+        track.replace(r(6, 8), with: [])
+        #expect(track.captions.map(\.text) == ["uno diez tres"])
+        track.replace(r(8, 9), with: [Word(text: "Adiós.", range: r(8, 9))])
+        #expect(track.captions.map(\.text) == ["uno diez tres", "Adiós."])
+    }
+
     @Test mutating func sameTextIsNotACorrection() {
         track.setText(first, " uno dos  tres\n")
         #expect(!track.hasCorrections)

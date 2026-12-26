@@ -83,7 +83,7 @@ private struct EditorCommands: Commands {
                     .disabled(model?.isEnabled(command) != true)
             }
             Divider()
-            ForEach([AppCommand.separate, .nextTrack, .soloTrack, .muteTrack, .eraseInTrack, .removeTrack]) { command in
+            ForEach([AppCommand.separate, .nextTrack, .soloTrack, .muteTrack, .eraseInTrack, .removeTrack, .record]) { command in
                 Button("\(command == .separate && model?.isSplit == true ? L("track.join") : command.title)  (\(command.keyLabel))") { model?.perform(command) }
                     .disabled(model?.isEnabled(command) != true)
             }

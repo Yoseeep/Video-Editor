@@ -56,8 +56,13 @@ public enum CompositionBuilder {
         }
         if let sound {
             for track in sound.edit.tracks {
-                if let file = track.id.file, let added = try await add(try await self.track(in: file, of: sound.folder), .audio, kept: kept, to: composition) {
-                    lanes.append(Lane(track: added, source: track.id, isTakes: false))
+                if let file = track.id.file {
+                    let (asset, source) = try await self.track(in: file, of: sound.folder)
+                    // Una pista deja de servir si su archivo se libera antes de usarla.
+                    defer { withExtendedLifetime(asset) {} }
+                    if let added = try await add(source, .audio, kept: kept, to: composition) {
+                        lanes.append(Lane(track: added, source: track.id, isTakes: false))
+                    }
                 }
                 if !track.takes.isEmpty, let added = try await add(track.takes, from: sound.folder, kept: kept, to: composition) {
                     lanes.append(Lane(track: added, source: track.id, isTakes: true))
@@ -77,13 +82,13 @@ public enum CompositionBuilder {
         CMTime(seconds: seconds, preferredTimescale: 90_000)
     }
 
-    private static func track(in file: String, of folder: URL) async throws -> AVAssetTrack {
+    private static func track(in file: String, of folder: URL) async throws -> (AVAsset, AVAssetTrack) {
         let url = folder.appending(path: file)
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         guard FileManager.default.fileExists(atPath: url.path), let track = try await asset.loadTracks(withMediaType: .audio).first else {
             throw MediaError.sourceMissing
         }
-        return track
+        return (asset, track)
     }
 
     private static func add(_ source: AVAssetTrack, _ type: AVMediaType, kept: [CMTimeRange],
@@ -101,7 +106,8 @@ public enum CompositionBuilder {
     private static func add(_ takes: [Take], from folder: URL, kept: [CMTimeRange], to composition: AVMutableComposition) async throws -> AVMutableCompositionTrack? {
         guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
         for take in takes {
-            let source = try await self.track(in: take.file, of: folder)
+            let (asset, source) = try await self.track(in: take.file, of: folder)
+            defer { withExtendedLifetime(asset) {} }
             let available = try await source.load(.timeRange)
             let start = time(take.range.start), offset = time(take.offset)
             for (part, position) in output(of: CMTimeRange(start: start, end: time(take.range.end)), kept: kept) {

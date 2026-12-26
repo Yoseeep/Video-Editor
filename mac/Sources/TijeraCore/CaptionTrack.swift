@@ -196,6 +196,16 @@ public struct CaptionTrack: Codable, Equatable, Sendable {
     }
 
     /// Lo une con el siguiente.
+    /// Pone lo que se dice ahora en un tramo regrabado. Los subtítulos que toca se vuelven a repartir.
+    public mutating func replace(_ range: TimeRange, with words: [Word], lineLength: Int = 42) {
+        let touched = captions.filter { $0.range.overlaps(range) || $0.words.contains { $0.range.overlaps(range) } }
+        let kept = touched.flatMap(\.words).filter { !$0.range.overlaps(range) }
+        let new = CaptionBuilder.build((kept + words).sorted { $0.range.start < $1.range.start }, lineLength: lineLength)
+        captions = (captions.filter { caption in !touched.contains { $0.id == caption.id } } + new).sorted { $0.range.start < $1.range.start }
+        // Volver a generar escucharía otra vez el sonido original.
+        hasCorrections = true
+    }
+
     public mutating func merge(_ id: UUID) {
         guard let index = index(of: id), index + 1 < captions.count else { return }
         let next = captions[index + 1]

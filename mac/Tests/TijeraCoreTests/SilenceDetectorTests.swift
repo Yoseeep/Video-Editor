@@ -16,6 +16,14 @@ func expectRanges(_ found: [TimeRange], _ expected: [TimeRange], within toleranc
 }
 
 @Suite struct SilenceDetectorTests {
+    @Test func speechLevelIgnoresPauses() throws {
+        let envelope = LevelEnvelope(windowDuration: 1, levels: [-120, -20, -20, -70, -120, -30, -100, -100])
+        #expect(abs(try #require(envelope.speechLevel(in: TimeRange(start: 0, end: 4))) + 20) < 0.01)
+        #expect(abs(try #require(envelope.speechLevel(in: TimeRange(start: 5, end: 5.5))) + 30) < 0.01)
+        #expect(envelope.speechLevel(in: TimeRange(start: 6, end: 20)) == nil && envelope.speechLevel(in: TimeRange(start: 30, end: 40)) == nil)
+        #expect(envelope.speechLevel() != nil)
+    }
+
     @Test func loudestOfTwoEnvelopes() {
         let a = LevelEnvelope(windowDuration: 0.01, levels: [-10, -50, -30]), b = LevelEnvelope(windowDuration: 0.01, levels: [-20, -20])
         #expect(a.loudest(b).levels == [-10, -20, -30] && b.loudest(a) == a.loudest(b))
