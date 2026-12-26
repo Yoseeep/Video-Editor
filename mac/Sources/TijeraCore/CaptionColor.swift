@@ -57,6 +57,12 @@ public struct CaptionLook: Equatable, Sendable {
 
     /// Lo que dura como poco, en segundos: un destello no debe hacer parpadear la letra.
     public static let shortest = 0.4
+
+    public init(text: CaptionColor, outline: CaptionColor, background: CaptionColor) {
+        self.text = text
+        self.outline = outline
+        self.background = background
+    }
 }
 
 extension CaptionStyle {

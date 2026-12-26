@@ -87,14 +87,18 @@ final class PlayerNSView: NSView {
 
     // MARK: Color inteligente
 
+    isolated deinit {
+        watch?.invalidate()
+    }
+
     private func watchVideo(_ isNeeded: Bool) {
         guard isNeeded != (watch != nil) else { return }
         watch?.invalidate()
         watch = nil
         seen = nil
         guard isNeeded else { return }
-        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
-            MainActor.assumeIsolated { if let self { self.redraw() } else { timer.invalidate() } }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.redraw() }
         }
         // También mientras se arrastra algo.
         RunLoop.main.add(timer, forMode: .common)
