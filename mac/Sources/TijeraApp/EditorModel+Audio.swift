@@ -147,7 +147,7 @@ extension EditorModel {
     var sound: Sound? {
         guard var audio, let audioFolder else { return nil }
         // La toma que se está escuchando aún no forma parte del trabajo.
-        if case .review(let take, _) = takePhase, let takeTarget { audio.update(takeTarget.track) { $0.add(take) } }
+        if case .review(let take, _) = takePhase, let takeTarget { audio.add(take, to: takeTarget.track) }
         guard audio != AudioEdit(originals: originalTracks), missingVoices.isEmpty else { return nil }
         return Sound(edit: audio, folder: audioFolder, solo: solo)
     }

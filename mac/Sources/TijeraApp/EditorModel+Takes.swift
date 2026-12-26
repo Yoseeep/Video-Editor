@@ -86,6 +86,8 @@ extension EditorModel {
         takeTask?.cancel()
         player.pause()
         takeTarget = (track, range)
+        // Con otra pista sola no se oiría la toma.
+        if solo != track { solo = nil }
         takePhase = .countdown(3)
         // Con un corte dentro del tramo, la imagen iría más deprisa que la voz.
         rebuildPreview(uncut: review.cuts.contains { $0.overlaps(range) })
@@ -208,7 +210,7 @@ extension EditorModel {
         takePhase = .idle
         takeTarget = nil
         player.pause()
-        editAudio { $0.update(target.track) { $0.add(take) } }
+        editAudio { $0.add(take, to: target.track) }
         markedRange = nil
         lastTake = (take, history.current)
         asksToUpdateCaptions = captions?.captions.contains { $0.range.overlaps(take.range) } == true
@@ -268,6 +270,16 @@ extension EditorModel {
             } catch {
                 if !Task.isCancelled { captionPhase = .failed(describe(error)) }
             }
+        }
+    }
+}
+
+extension AudioEdit {
+    /// Una toma siempre se oye, aunque la pista estuviera silenciada.
+    mutating func add(_ take: Take, to source: TrackSource) {
+        update(source) {
+            $0.add(take)
+            $0.isMuted = false
         }
     }
 }

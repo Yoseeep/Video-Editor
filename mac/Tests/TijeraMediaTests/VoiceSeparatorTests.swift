@@ -52,7 +52,9 @@ import TijeraCore
 
     @Test func trackStartingLateKeepsItsPlace() async throws {
         let scene = try Scene()
-        let source = try #require(try await AVURLAsset(url: scene.url).loadTracks(withMediaType: .audio).first)
+        let asset = AVURLAsset(url: scene.url)
+        defer { withExtendedLifetime(asset) {} }
+        let source = try #require(try await asset.loadTracks(withMediaType: .audio).first)
         let composition = AVMutableComposition()
         let track = try #require(composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid))
         try track.insertTimeRange(try await source.load(.timeRange), of: source, at: CMTime(value: 1, timescale: 1))

@@ -79,6 +79,23 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
         #expect(Sounds.tone(440, in: sound, 3.1, 4.9) > -14)
     }
 
+    /// Al regrabar una pista silenciada hay que poder oír cómo queda.
+    @Test func aTakeOnAMutedTrackIsHeard() async throws {
+        let model = try await opened()
+        model.perform(.muteTrack)
+        _ = try await reviewed(model)
+        model.fitTake(extending: false)
+        await model.settle()
+        var sound = try await heard(model)
+        #expect(Sounds.tone(2_000, in: sound, 3.1, 4.9) > -30)
+        model.acceptTake()
+        await model.settle()
+        sound = try await heard(model)
+        #expect(Sounds.tone(2_000, in: sound, 3.1, 4.9) > -30)
+        model.perform(.undo)
+        #expect(model.audio?.tracks[0].isMuted == true)
+    }
+
     /// La toma y la voz de alrededor suenan igual de fuerte.
     @Test func takeMatchesTheVoiceLevel() async throws {
         let model = try await opened()
@@ -90,7 +107,7 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
     }
 
     @Test func extendingCoversExactlyTheTake() async throws {
-        let model = try await opened(seconds: 3)
+        let model = try await opened(seconds: 6)
         let take = try await reviewed(model)
         model.fitTake(extending: true)
         guard case .review(let extended, true) = model.takePhase else { Issue.record("\(model.takePhase)"); return }

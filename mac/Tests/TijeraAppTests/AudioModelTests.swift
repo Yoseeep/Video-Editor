@@ -112,7 +112,7 @@ private actor Calls {
     @Test func volumeDragIsOneStepAndIsHeardAtOnce() async throws {
         let (model, id) = try await separated()
         let item = model.player.currentItem
-        for volume in stride(from: 0.9, through: 0, by: -0.1) { model.setVolume(volume, of: .background(id)) }
+        for step in (0...9).reversed() { model.setVolume(Double(step) / 10, of: .background(id)) }
         #expect(model.player.currentItem === item)
         let sound = try await heard(model)
         #expect(Sounds.tone(3_000, in: sound, 0.2, 0.8) < -60 && Sounds.tone(1_000, in: sound, 0.2, 0.8) > -14)
