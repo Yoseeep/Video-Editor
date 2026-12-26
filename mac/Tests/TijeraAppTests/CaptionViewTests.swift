@@ -125,4 +125,20 @@ import TijeraCore
         control.show(.custom)
         #expect(control.toolTip == L("captions.dragHint"))
     }
+
+    /// Si la ventana tarda en existir, los atajos tienen que funcionar igual.
+    @Test func findsAWindowThatArrivesLate() async throws {
+        var windows: [NSWindow?] = []
+        let host = NSHostingView(rootView: Color.clear.background(WindowReader { windows.append($0) }))
+        host.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        for _ in 0..<100 where windows.last.flatMap(\.self) !== window { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(windows.last.flatMap(\.self) === window)
+    }
 }

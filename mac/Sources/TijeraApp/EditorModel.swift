@@ -28,6 +28,7 @@ final class EditorModel {
     private(set) var envelope: LevelEnvelope?
     private(set) var sourceURL: URL?
     private(set) var isPlaying = false
+    private var hasItem = false
     /// Posición de la reproducción en el tiempo del vídeo original.
     private(set) var position = 0.0 {
         didSet { updateShownCaption() }
@@ -328,7 +329,8 @@ final class EditorModel {
         case .cutAll: review.pendingCount > 0
         case .markRange: markedRange != nil
         case .export: outputDuration > 0
-        case .playPause: player.currentItem != nil
+        // `hasItem` avisa a las vistas; el reproductor por sí solo no lo hace.
+        case .playPause: hasItem || player.currentItem != nil
         case .markStart, .markEnd: true
         case .deselect: markedRange != nil || selectedSegment != nil
         case .toggleOriginal, .showShortcuts, .toggleCaptions: true
@@ -589,6 +591,10 @@ final class EditorModel {
                 guard let self, self.player.currentItem != nil, self.player.timeControlStatus != .paused else { return }
                 self.position = self.previewMap.toSource(time.seconds)
             }
+        })
+        observers.append(player.observe(\.currentItem) { [weak self] player, _ in
+            let hasItem = player.currentItem != nil
+            Task { @MainActor in self?.hasItem = hasItem }
         })
         observers.append(player.observe(\.timeControlStatus) { [weak self] player, _ in
             let playing = player.timeControlStatus != .paused

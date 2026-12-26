@@ -223,8 +223,10 @@ extension Double {
     func clamped(to range: ClosedRange<Double>) -> Double { min(max(self, range.lowerBound), range.upperBound) }
 }
 
-private struct WindowReader: NSViewRepresentable {
+/// Avisa de en qué ventana está, también si la ventana llega después: sin ella no funcionarían los atajos.
+struct WindowReader: NSViewRepresentable {
     let found: (NSWindow?) -> Void
+
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
         Task { @MainActor in found(view.window) }

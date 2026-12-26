@@ -38,6 +38,7 @@ struct CaptionStyleControls: View {
                     HStack(spacing: 8) {
                         Toggle(L("captions.background"), isOn: Binding { style.hasBackground } set: { value in model.editStyle(\.hasBackground) { $0.hasBackground = value } })
                             .labelsHidden()
+                            .help(L("captions.background"))
                         if style.hasBackground {
                             ColorPicker(L("captions.backgroundColor"), selection: color(\.backgroundColor)).labelsHidden().help(L("captions.backgroundColor"))
                         }
@@ -46,6 +47,7 @@ struct CaptionStyleControls: View {
                 GridRow {
                     VStack(alignment: .leading, spacing: 2) {
                         Toggle(L("captions.adapts"), isOn: Binding { style.adaptsColor } set: { value in model.editStyle(\.adaptsColor) { $0.adaptsColor = value } })
+                            .help(L("captions.adapts"))
                         Text(L("captions.adapts.help")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     .gridCellColumns(2)
