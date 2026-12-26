@@ -82,7 +82,7 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
     /// Al regrabar una pista silenciada hay que poder oír cómo queda.
     @Test func aTakeOnAMutedTrackIsHeard() async throws {
         let model = try await opened()
-        model.perform(.muteTrack)
+        model.toggleMute(try #require(model.currentTrack).id)
         _ = try await reviewed(model)
         model.fitTake(extending: false)
         await model.settle()
@@ -107,11 +107,13 @@ private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end:
     }
 
     @Test func extendingCoversExactlyTheTake() async throws {
-        let model = try await opened(seconds: 6)
+        let model = try await opened()
         let take = try await reviewed(model)
         model.fitTake(extending: true)
         guard case .review(let extended, true) = model.takePhase else { Issue.record("\(model.takePhase)"); return }
-        #expect(abs(extended.range.duration - take.length) < 0.001 && extended.range.start == 3)
+        #expect(extended.range.start == 3)
+        // La toma entera, sin salirse del vídeo.
+        #expect(abs(extended.range.duration - min(take.length, 7)) < 0.001)
         #expect(model.canAcceptTake)
         model.acceptTake()
         #expect(model.audio?.tracks[0].takes.first?.range == extended.range)

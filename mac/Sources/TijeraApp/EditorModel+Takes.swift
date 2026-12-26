@@ -154,7 +154,9 @@ extension EditorModel {
                 try Task.checkCancellation()
                 var take = Take(file: name, length: length, range: target.range)
                 if let level = envelope?.speechLevel(), let voice = voiceLevel(around: target) { take.gain = matchingGain(take: level, voice: voice) }
-                takePhase = .review(take, extends: nil)
+                // Lo normal es tardar un poco en parar: si lo que sobra no lleva voz, se propone recortarlo.
+                let isTailQuiet = envelope?.isQuiet(in: TimeRange(start: target.range.duration, end: max(length, target.range.duration))) == true
+                takePhase = .review(take, extends: isTailQuiet && take.fit != .fits ? false : nil)
                 listenToTake()
             } catch {
                 if !Task.isCancelled { failTake(error) }

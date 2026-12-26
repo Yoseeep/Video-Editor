@@ -23,6 +23,14 @@ public struct LevelEnvelope: Sendable, Equatable {
         return 10 * log10(loud.reduce(0) { $0 + pow(10, $1 / 10) } / Float(loud.count))
     }
 
+    /// En ese tramo solo hay ruido de fondo, comparado con lo alto que se habla en el resto.
+    public func isQuiet(in range: TimeRange) -> Bool {
+        guard let speech = speechLevel() else { return true }
+        let first = min(max(Int(range.start / windowDuration), 0), levels.count)
+        let last = min(max(Int((range.end / windowDuration).rounded(.up)), first), levels.count)
+        return levels[first..<last].allSatisfy { $0 < speech - 20 }
+    }
+
     /// En cada momento, lo que suene más fuerte de los dos.
     public func loudest(_ other: LevelEnvelope) -> LevelEnvelope {
         let (long, short) = levels.count >= other.levels.count ? (levels, other.levels) : (other.levels, levels)

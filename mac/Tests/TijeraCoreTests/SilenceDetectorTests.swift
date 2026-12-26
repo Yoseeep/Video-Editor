@@ -16,6 +16,12 @@ func expectRanges(_ found: [TimeRange], _ expected: [TimeRange], within toleranc
 }
 
 @Suite struct SilenceDetectorTests {
+    @Test func quietMeansNobodySpeaks() {
+        let take = LevelEnvelope(windowDuration: 0.5, levels: [-20, -18, -50, -46, -19])
+        #expect(take.isQuiet(in: TimeRange(start: 1, end: 2)) && !take.isQuiet(in: TimeRange(start: 1, end: 2.5)))
+        #expect(take.isQuiet(in: TimeRange(start: 9, end: 10)) && !take.isQuiet(in: TimeRange(start: 0, end: 1)))
+    }
+
     @Test func speechLevelIgnoresPauses() throws {
         let envelope = LevelEnvelope(windowDuration: 1, levels: [-120, -20, -20, -70, -120, -30, -100, -100])
         #expect(abs(try #require(envelope.speechLevel(in: TimeRange(start: 0, end: 4))) + 20) < 0.01)
