@@ -7,15 +7,12 @@ import TijeraCore
 public struct CaptionOutput: Sendable {
     public var captions: [ShownCaption]
     public var style: CaptionStyle
-    /// Lo que ya se sabe de lo que hay detrás. Lo que falte se mira al exportar.
-    public var backdrops: Backdrops
     /// Dibujados en la imagen.
     public var burnsIn: Bool
     /// En un `.srt` junto al vídeo.
     public var writesFile: Bool
 
-    public init(captions: [ShownCaption], style: CaptionStyle, burnsIn: Bool, writesFile: Bool, backdrops: Backdrops = Backdrops()) {
-        self.backdrops = backdrops
+    public init(captions: [ShownCaption], style: CaptionStyle, burnsIn: Bool, writesFile: Bool) {
         self.captions = captions
         self.style = style
         self.burnsIn = burnsIn
@@ -40,7 +37,7 @@ public enum Exporter {
         let captionFile = captions?.writesFile == true ? captionFile(for: destination) : nil
         if let captionFile, !replacesCaptionFile, files.fileExists(atPath: captionFile.path) { throw MediaError.captionFileExists }
         let edited = try await CompositionBuilder.build(from: asset, map: map)
-        let overlay = if let captions, captions.burnsIn { try await burnIn(captions, on: edited.composition, from: asset, map: map) } else { nil as AVVideoComposition? }
+        let overlay = if let captions, captions.burnsIn { try await burnIn(captions, on: edited.composition) } else { nil as AVVideoComposition? }
         guard files.isWritableFile(atPath: destination.deletingLastPathComponent().path),
               let folder = try? files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
         else { throw MediaError.cannotWrite }
@@ -89,16 +86,11 @@ public enum Exporter {
     }
 
     /// Dibuja cada subtítulo sobre los fotogramas de su momento.
-    private static func burnIn(_ output: CaptionOutput, on composition: AVComposition, from asset: AVAsset, map: CutMap) async throws -> AVVideoComposition {
-        var output = output
-        if output.style.adaptsColor {
-            await output.backdrops.load(output.backdrops.missing(for: output.captions, map: map), from: asset)
-            try Task.checkCancellation()
-        }
-        let drawings = CaptionDrawings(output, map: map)
+    private static func burnIn(_ output: CaptionOutput, on composition: AVComposition) async throws -> AVVideoComposition {
+        let drawings = CaptionDrawings(output)
         return try await AVMutableVideoComposition.videoComposition(with: composition) { request in
             let image = request.sourceImage
-            if let drawing = drawings.image(at: request.compositionTime.seconds, on: image.extent) {
+            if let drawing = drawings.image(at: request.compositionTime.seconds, over: image) {
                 request.finish(with: drawing.composited(over: image).cropped(to: image.extent), context: nil)
             } else {
                 request.finish(with: image, context: nil)
@@ -150,27 +142,50 @@ public enum Exporter {
     }
 }
 
-/// Los subtítulos dibujados. Cada uno se prepara una vez y sirve para todos sus fotogramas.
+/// Los subtítulos dibujados. Cada uno sirve para todos sus fotogramas, salvo que haya que cambiar de color.
 private final class CaptionDrawings: Sendable {
-    private let output: CaptionOutput
-    private let map: CutMap
-    private let last = Mutex<(id: UUID, image: CIImage)?>(nil)
+    private struct Drawing {
+        let id: UUID
+        let area: CGRect
+        var look: CaptionLook
+        var image: CIImage
+        var seen: Double
+        var changed: Double
+    }
 
-    init(_ output: CaptionOutput, map: CutMap) {
-        self.map = map
+    private let output: CaptionOutput
+    private let last = Mutex<Drawing?>(nil)
+
+    init(_ output: CaptionOutput) {
         self.output = output
     }
 
-    func image(at time: Double, on extent: CGRect) -> CIImage? {
+    func image(at time: Double, over frame: CIImage) -> CIImage? {
         guard let caption = output.captions.caption(at: time) else { return nil }
+        let style = output.style, extent = frame.extent
         return last.withLock { last in
-            if let last, last.id == caption.id { return last.image }
-            let samples = output.style.adaptsColor ? output.backdrops.samples(for: caption, map: map) : []
-            guard let drawn = CaptionRenderer.draw(caption.text, style: output.style, canvas: extent.size, over: samples) else { return nil }
-            let image = CIImage(cgImage: drawn.image)
-                .transformed(by: CGAffineTransform(translationX: extent.minX + drawn.frame.minX, y: extent.minY + drawn.frame.minY))
-            last = (caption.id, image)
+            if let drawing = last, drawing.id == caption.id {
+                // Mirar cinco veces por segundo basta, y un cambio dura al menos lo que tarda en verse.
+                guard style.adaptsColor, abs(time - drawing.seen) >= 0.19, abs(time - drawing.changed) >= CaptionLook.shortest else { return drawing.image }
+                let look = style.look(over: Backdrop.colors(of: frame, in: drawing.area), keeping: drawing.look)
+                last?.seen = time
+                guard look != drawing.look, let image = draw(caption.text, look, extent) else { return drawing.image }
+                last?.look = look
+                last?.image = image
+                last?.changed = time
+                return image
+            }
+            guard let area = CaptionRenderer.area(of: caption.text, style: style, canvas: extent.size) else { return nil }
+            let look = style.look(over: style.adaptsColor ? Backdrop.colors(of: frame, in: area) : [], keeping: last?.look)
+            guard let image = draw(caption.text, look, extent) else { return nil }
+            last = Drawing(id: caption.id, area: area, look: look, image: image, seen: time, changed: -.infinity)
             return image
+        }
+    }
+
+    private func draw(_ text: String, _ look: CaptionLook, _ extent: CGRect) -> CIImage? {
+        CaptionRenderer.draw(text, style: output.style, canvas: extent.size, look: look).map {
+            CIImage(cgImage: $0.image).transformed(by: CGAffineTransform(translationX: extent.minX + $0.frame.minX, y: extent.minY + $0.frame.minY))
         }
     }
 }

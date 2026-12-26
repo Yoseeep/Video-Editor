@@ -274,20 +274,6 @@ private actor Counter {
         #expect(model.captions?.style.fontSize == 80)
     }
 
-    @Test func smartColourLooksBehindEveryCaption() async throws {
-        let model = try await generated()
-        #expect(model.shownSamples.isEmpty)
-        model.editStyle(\.adaptsColor) { $0.adaptsColor = true }
-        await model.settleBackdrops()
-        #expect(model.backdrops.missing(for: model.previewCaptions, map: model.finalMap).isEmpty)
-        for time in [0.5, 4, 9] {
-            model.seek(to: time)
-            #expect(model.shownSamples.count == 3)
-        }
-        model.editStyle(\.adaptsColor) { $0.adaptsColor = false }
-        #expect(model.shownSamples.isEmpty)
-    }
-
     @Test func movingTheCaptionIsOneUndoStep() async throws {
         let model = try await generated()
         model.moveCaptions(to: CaptionStyle.Place(x: 0.2, y: 0.8))

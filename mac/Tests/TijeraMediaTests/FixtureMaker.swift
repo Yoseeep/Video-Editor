@@ -29,15 +29,15 @@ struct FixtureMaker {
         return url
     }
 
-    /// `silences: nil` crea un vídeo sin pista de audio. La imagen es oscura, y clara a partir de `whiteFrom`. `secondTrack` añade otra pista con sus propios silencios.
+    /// `silences: nil` crea un vídeo sin pista de audio. La imagen es oscura, y clara a partir de `whiteFrom`. Con `whiteTop`, la mitad de arriba es siempre clara. `secondTrack` añade otra pista con sus propios silencios.
     static func video(duration: Double, silences: [TimeRange]? = [], secondTrack: [TimeRange]? = nil,
                       size: CGSize = CGSize(width: 160, height: 90), fps: Int = 10, audioOffset: Double = 0,
                       transform: CGAffineTransform = .identity, codec: AVVideoCodecType = .h264,
-                      beepAndFlashEvery interval: Int? = nil, secondTrackEnabled: Bool = true, hdr: Bool = false, whiteFrom: Double = .infinity) async throws -> URL {
+                      beepAndFlashEvery interval: Int? = nil, secondTrackEnabled: Bool = true, hdr: Bool = false, whiteFrom: Double = .infinity, whiteTop: Bool = false) async throws -> URL {
         await turns.take()
         do {
             let url = try await write(duration: duration, silences: silences, secondTrack: secondTrack, size: size, fps: fps, audioOffset: audioOffset,
-                                      transform: transform, codec: codec, beepAndFlashEvery: interval, secondTrackEnabled: secondTrackEnabled, hdr: hdr, whiteFrom: whiteFrom)
+                                      transform: transform, codec: codec, beepAndFlashEvery: interval, secondTrackEnabled: secondTrackEnabled, hdr: hdr, whiteFrom: whiteFrom, whiteTop: whiteTop)
             await turns.give()
             return url
         } catch {
@@ -48,7 +48,7 @@ struct FixtureMaker {
 
     private static func write(duration: Double, silences: [TimeRange]?, secondTrack: [TimeRange]?, size: CGSize, fps: Int, audioOffset: Double,
                               transform: CGAffineTransform, codec: AVVideoCodecType, beepAndFlashEvery interval: Int?,
-                              secondTrackEnabled: Bool, hdr: Bool, whiteFrom: Double) async throws -> URL {
+                              secondTrackEnabled: Bool, hdr: Bool, whiteFrom: Double, whiteTop: Bool) async throws -> URL {
         let url = try folder().appending(path: "video.mov")
         nonisolated(unsafe) let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         var settings: [String: Any] = [AVVideoCodecKey: hdr ? AVVideoCodecType.hevc : codec, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height]
@@ -78,7 +78,7 @@ struct FixtureMaker {
         guard writer.startWriting() else { throw writer.error! }
         writer.startSession(atSourceTime: .zero)
 
-        nonisolated(unsafe) let black = try pixels(size, 40), white = try pixels(size, 235)
+        nonisolated(unsafe) let black = try pixels(size, 40, top: whiteTop ? 235 : 40), white = try pixels(size, 235)
         nonisolated(unsafe) let tone = try chunk(frequency: 440, amplitude: 0.25), beep = try chunk(frequency: 1_000, amplitude: 0.8)
         nonisolated(unsafe) let quiet = try chunk(frequency: 440, amplitude: 0)
         let steps = Int((duration / step).rounded()), framesPerStep = max(1, fps / 10)
@@ -129,12 +129,13 @@ struct FixtureMaker {
         }
     }
 
-    private static func pixels(_ size: CGSize, _ value: Int32) throws -> CVPixelBuffer {
+    private static func pixels(_ size: CGSize, _ value: Int32, top: Int32? = nil) throws -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(nil, Int(size.width), Int(size.height), kCVPixelFormatType_32BGRA,
                             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
         CVPixelBufferLockBaseAddress(buffer!, [])
         memset(CVPixelBufferGetBaseAddress(buffer!)!, value, CVPixelBufferGetDataSize(buffer!))
+        if let top { memset(CVPixelBufferGetBaseAddress(buffer!)!, top, CVPixelBufferGetBytesPerRow(buffer!) * (Int(size.height) / 2)) }
         CVPixelBufferUnlockBaseAddress(buffer!, [])
         return buffer!
     }

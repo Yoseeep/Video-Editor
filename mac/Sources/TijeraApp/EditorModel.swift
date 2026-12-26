@@ -56,6 +56,8 @@ final class EditorModel {
     var captionExport = CaptionExport.burnedIn
     var selectedCaption: UUID?
     var showsCaptions = false
+    /// Si el color inteligente ha cambiado la letra que se ve ahora. `nil` si no hay ninguna a la vista.
+    var smartColorActs: Bool?
     /// Lo que se está escribiendo en un subtítulo y aún no es un paso que se pueda deshacer.
     var captionDraft: (id: UUID, text: String)?
     /// Los subtítulos con los tiempos de lo que suena ahora en la vista previa.
@@ -97,12 +99,7 @@ final class EditorModel {
     @ObservationIgnored private var lastStyleEdit: (part: PartialKeyPath<CaptionStyle>, result: Edit, time: ContinuousClock.Instant)?
     private var history = History(Edit(review: ReviewState(duration: 0)))
     private var project: Project?
-    private(set) var asset: AVURLAsset? {
-        didSet { stopLooking(); backdrops = Backdrops() }
-    }
-    /// Lo que hay en el vídeo detrás de los subtítulos, para elegir un color que se lea.
-    private(set) var backdrops = Backdrops()
-    @ObservationIgnored private var backdropTask: Task<Void, Never>?
+    private(set) var asset: AVURLAsset?
     private var previewMap = CutMap(duration: 0, cuts: [])
     @ObservationIgnored private var openTask: Task<Void, Never>?
     @ObservationIgnored private var previewTask: Task<Void, Never>?
@@ -539,39 +536,6 @@ final class EditorModel {
     private func refreshCaptions() {
         previewCaptions = captions?.style.isVisible == true ? captions!.shown(in: previewMap) : []
         updateShownCaption()
-        lookBehindCaptions()
-    }
-
-    /// Lo que hay detrás del subtítulo que se ve ahora.
-    var shownSamples: [VideoSample] {
-        guard captions?.style.adaptsColor == true, let shownCaption else { return [] }
-        return backdrops.samples(for: shownCaption, map: previewMap)
-    }
-
-    /// Mira poco a poco lo que hay detrás de los subtítulos, empezando por los más cercanos a la reproducción.
-    private func lookBehindCaptions() {
-        guard backdropTask == nil, captions?.style.adaptsColor == true, let asset else { return }
-        backdropTask = Task {
-            while !Task.isCancelled, captions?.style.adaptsColor == true {
-                let next = backdrops.missing(for: previewCaptions, map: previewMap).sorted { abs($0 - position) < abs($1 - position) }.prefix(15)
-                guard !next.isEmpty else { break }
-                var seen = backdrops
-                await seen.load(next.sorted(), from: asset)
-                guard !Task.isCancelled else { return }
-                backdrops = seen
-            }
-            if !Task.isCancelled { backdropTask = nil }
-        }
-    }
-
-    private func stopLooking() {
-        backdropTask?.cancel()
-        backdropTask = nil
-    }
-
-    /// Espera a que se haya mirado lo que hay detrás de todos los subtítulos.
-    func settleBackdrops() async {
-        await backdropTask?.value
     }
 
     private func updateShownCaption() {
@@ -636,7 +600,6 @@ final class EditorModel {
     func stop() {
         openTask?.cancel()
         cancelCaptions()
-        stopLooking()
         saveNow()
     }
 

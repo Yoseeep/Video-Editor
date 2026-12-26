@@ -141,4 +141,56 @@ import TijeraCore
         for _ in 0..<100 where windows.last.flatMap(\.self) !== window { try await Task.sleep(for: .milliseconds(20)) }
         #expect(windows.last.flatMap(\.self) === window)
     }
+
+    /// Enseña un vídeo y espera a que esté en pantalla.
+    private func shown(_ url: URL, _ size: CGSize) async throws -> (PlayerNSView, NSWindow) {
+        let view = PlayerNSView(player: AVPlayer(url: url))
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.orderFront(nil)
+        for _ in 0..<200 where view.videoRect.width < 100 { try await Task.sleep(for: .milliseconds(20)) }
+        return (view, window)
+    }
+
+    private func isDark(_ view: PlayerNSView) -> Bool? { view.shownLook.map { $0.text.luminance < 0.1 } }
+
+    private func wait(_ view: PlayerNSView, dark: Bool) async throws {
+        for _ in 0..<150 where isDark(view) != dark { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(isDark(view) == dark)
+    }
+
+    /// Con el vídeo parado y sin tocar el subtítulo: la letra cambia porque cambia lo que hay detrás.
+    @Test(arguments: [false, true]) func smartColourFollowsWhatIsOnScreen(_ hasBox: Bool) async throws {
+        let (view, window) = try await shown(try await FixtureMaker.video(duration: 4, size: CGSize(width: 320, height: 180), whiteFrom: 2), CGSize(width: 640, height: 360))
+        defer { window.close() }
+        var style = CaptionStyle(hasBackground: hasBox), acts: [Bool?] = []
+        style.adaptsColor = true
+        view.onLook = { acts.append($0) }
+        view.show("Hola", style: style)
+        try await wait(view, dark: false)
+        let player = try #require((view.layer as? AVPlayerLayer)?.player)
+        await player.seek(to: CMTime(seconds: 3, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        try await wait(view, dark: true)
+        await player.seek(to: CMTime(seconds: 1, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        try await wait(view, dark: false)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(acts.contains(true) && acts.last == .some(false))
+    }
+
+    /// Los vídeos verticales del móvil se guardan tumbados: hay que mirar la zona que se ve, no la guardada.
+    @Test func smartColourLooksAtRotatedVideosUpright() async throws {
+        let url = try await FixtureMaker.video(duration: 1, size: CGSize(width: 320, height: 180), transform: CGAffineTransform(rotationAngle: .pi / 2), whiteTop: true)
+        let (view, window) = try await shown(url, CGSize(width: 360, height: 640))
+        defer { window.close() }
+        var style = CaptionStyle(fontSize: 30, hasBackground: false)
+        style.adaptsColor = true
+        // La mitad de arriba de lo grabado queda a la derecha.
+        style.move(to: CaptionStyle.Place(x: 0.8, y: 0.2))
+        view.show("Hola", style: style)
+        try await wait(view, dark: true)
+        style.move(to: CaptionStyle.Place(x: 0.2, y: 0.8))
+        view.show("Hola", style: style)
+        try await wait(view, dark: false)
+    }
 }

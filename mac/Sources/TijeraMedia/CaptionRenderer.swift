@@ -14,8 +14,45 @@ public enum CaptionRenderer {
     /// En vertical caben menos letras por línea.
     public static func lineLength(for canvas: CGSize) -> Int { canvas.width > canvas.height ? 42 : 24 }
 
-    /// `samples` es lo que hay en el vídeo mientras se ve: sirve para elegir un color que se lea.
-    public static func draw(_ text: String, style: CaptionStyle, canvas: CGSize, over samples: [VideoSample] = []) -> CaptionImage? {
+    /// Dónde queda, de 0 a 1 en la imagen y con el origen abajo a la izquierda.
+    public static func area(of text: String, style: CaptionStyle, canvas: CGSize) -> CGRect? {
+        layout(text, style, canvas).map {
+            CGRect(x: $0.frame.minX / canvas.width, y: $0.frame.minY / canvas.height, width: $0.frame.width / canvas.width, height: $0.frame.height / canvas.height)
+        }
+    }
+
+    /// Sin `look` se dibuja con los colores elegidos.
+    public static func draw(_ text: String, style: CaptionStyle, canvas: CGSize, look: CaptionLook? = nil) -> CaptionImage? {
+        guard let (texts, size, frame) = layout(text, style, canvas) else { return nil }
+        let look = look ?? style.look(over: []), (width, height) = (frame.width, frame.height)
+        let inset = size * padding, step = (size * 1.25).rounded(.up)
+        let lines = texts.map { line($0, size, color: look.text) }
+
+        guard let context = CGContext(data: nil, width: Int(width), height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        if style.hasBackground {
+            context.setFillColor(cgColor(look.background))
+            let radius = min(size * 0.3, width / 2, height / 2)
+            context.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: width, height: height), cornerWidth: radius, cornerHeight: radius, transform: nil))
+            context.fillPath()
+        }
+        context.setLineJoin(.round)
+        for (index, text) in texts.enumerated() {
+            let baseline = height - inset / 2 - step * CGFloat(index) - size * 0.95
+            let place = CGPoint(x: (width - measure(lines[index])) / 2, y: baseline)
+            if !style.hasBackground {
+                context.textPosition = place
+                CTLineDraw(line(text, size, color: look.text, outline: look.outline), context)
+            }
+            context.textPosition = place
+            CTLineDraw(lines[index], context)
+        }
+        guard let image = context.makeImage() else { return nil }
+        return CaptionImage(image: image, frame: frame)
+    }
+
+    private static func layout(_ text: String, _ style: CaptionStyle, _ canvas: CGSize) -> (texts: [String], size: Double, frame: CGRect)? {
         guard canvas.width >= 1, canvas.height >= 1 else { return nil }
         var size = min(canvas.width, canvas.height) * style.fontSize / 1080
         let texts = lines(of: text, fontSize: size, style: style, canvas: canvas)
@@ -27,33 +64,7 @@ public enum CaptionRenderer {
         let width = min((texts.map { measure(line($0, size)) }.max()! + inset * 2).rounded(.up), canvas.width.rounded(.down))
         let height = (step * CGFloat(texts.count) + inset).rounded(.up)
         let corner = corner(for: style, size: CGSize(width: width, height: height), canvas: canvas)
-        let frame = CGRect(x: corner.x.rounded(.down), y: corner.y.rounded(.down), width: width, height: height)
-        let area = CGRect(x: frame.minX / canvas.width, y: frame.minY / canvas.height, width: width / canvas.width, height: height / canvas.height)
-        let colors = style.colors(over: CaptionColor.average(samples.compactMap { $0.color(in: area) }))
-        let lines = texts.map { line($0, size, color: colors.text) }
-
-        guard let context = CGContext(data: nil, width: Int(width), height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
-        if style.hasBackground {
-            context.setFillColor(cgColor(style.backgroundColor))
-            let radius = min(size * 0.3, width / 2, height / 2)
-            context.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: width, height: height), cornerWidth: radius, cornerHeight: radius, transform: nil))
-            context.fillPath()
-        }
-        context.setLineJoin(.round)
-        for (index, text) in texts.enumerated() {
-            let baseline = height - inset / 2 - step * CGFloat(index) - size * 0.95
-            let place = CGPoint(x: (width - measure(lines[index])) / 2, y: baseline)
-            if !style.hasBackground {
-                context.textPosition = place
-                CTLineDraw(line(text, size, color: colors.text, outline: colors.outline), context)
-            }
-            context.textPosition = place
-            CTLineDraw(lines[index], context)
-        }
-        guard let image = context.makeImage() else { return nil }
-        return CaptionImage(image: image, frame: frame)
+        return (texts, size, CGRect(x: corner.x.rounded(.down), y: corner.y.rounded(.down), width: width, height: height))
     }
 
     private static func corner(for style: CaptionStyle, size: CGSize, canvas: CGSize) -> CGPoint {

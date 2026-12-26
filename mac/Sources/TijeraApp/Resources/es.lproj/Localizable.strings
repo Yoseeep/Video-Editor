@@ -150,5 +150,7 @@
 "captions.textColor" = "Letra";
 "captions.backgroundColor" = "Color y opacidad del fondo";
 "captions.adapts" = "Color inteligente";
-"captions.adapts.help" = "La letra se aclara o se oscurece cuando no se lee sobre lo que tiene detrás.";
+"captions.adapts.help" = "La letra, y su caja si es translúcida, cambian cuando no se leen sobre el vídeo.";
+"captions.adapts.acting" = "Ahora se ve cambiada para que se lea bien.";
+"captions.adapts.resting" = "Ahora se lee bien con los colores que has elegido.";
 "export.captions.hidden" = "Los subtítulos están ocultos y no se incluirán.";

@@ -1,4 +1,4 @@
-import CoreGraphics
+import CoreImage
 import Testing
 import TijeraCore
 @testable import TijeraMedia
@@ -86,15 +86,14 @@ import TijeraCore
                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 160, height: 45))
-        let image = try #require(context.makeImage()), sample = try #require(VideoSample(image))
-        #expect(try #require(sample.color(in: CGRect(x: 0.2, y: 0.05, width: 0.6, height: 0.1))).luminance > 0.95)
-        #expect(try #require(sample.color(in: CGRect(x: 0.2, y: 0.85, width: 0.6, height: 0.1))).luminance < 0.05)
-        var style = CaptionStyle(hasBackground: false)
-        style.adaptsColor = true
-        let bottom = try mainColor(try #require(CaptionRenderer.draw("Hola", style: style, canvas: wide, over: [sample])))
-        style.choose(.top)
-        let top = try mainColor(try #require(CaptionRenderer.draw("Hola", style: style, canvas: wide, over: [sample])))
-        #expect(bottom[0] < 80 && top == [255, 255, 255])
+        let image = CIImage(cgImage: try #require(context.makeImage()))
+        let style = CaptionStyle(hasBackground: false)
+        let bottom = Backdrop.colors(of: image, in: try #require(CaptionRenderer.area(of: "Hola", style: style, canvas: wide)))
+        let top = Backdrop.colors(of: image, in: try #require(CaptionRenderer.area(of: "Hola", style: CaptionStyle(position: .top), canvas: wide)))
+        #expect(bottom.count == 48 && bottom.allSatisfy { $0.luminance > 0.95 } && top.allSatisfy { $0.luminance < 0.05 })
+        let look = CaptionLook(text: CaptionColor(red: 0, green: 0, blue: 1), outline: .white, background: CaptionColor(red: 0, green: 1, blue: 0))
+        #expect(try mainColor(try #require(CaptionRenderer.draw("Hola", style: CaptionStyle(), canvas: wide, look: look))) == [0, 255, 0])
+        #expect(Backdrop.colors(of: image, in: CGRect(x: 2, y: 2, width: 1, height: 1)).isEmpty)
     }
 
     @Test func emptyTextDrawsNothing() {

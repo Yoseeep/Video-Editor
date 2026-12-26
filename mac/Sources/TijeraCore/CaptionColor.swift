@@ -10,11 +10,6 @@ public struct CaptionColor: Codable, Equatable, Sendable {
     public static let white = CaptionColor(red: 1, green: 1, blue: 1)
     public static let black = CaptionColor(red: 0, green: 0, blue: 0)
 
-    /// Contraste mínimo para leer un texto con comodidad, según las normas de accesibilidad (WCAG).
-    static let readable = 4.5
-    /// Cuando hay que cambiar un color se va más allá del mínimo, porque lo que hay detrás no es uniforme.
-    static let comfortable = 10.0
-
     public init(red: Double, green: Double, blue: Double, alpha: Double = 1) {
         self.red = red
         self.green = green
@@ -37,23 +32,68 @@ public struct CaptionColor: Codable, Equatable, Sendable {
     /// Cómo se ve encima de otro color opaco.
     public func over(_ other: CaptionColor) -> CaptionColor { mixed(with: other, 1 - alpha) }
 
-    /// El mismo color si se lee sobre ese fondo. Si no, aclarado u oscurecido hasta que se lea.
-    public func legible(over backdrop: CaptionColor) -> CaptionColor {
-        guard contrast(with: backdrop) < Self.readable else { return self }
-        let limit = CaptionColor.white.contrast(with: backdrop) > CaptionColor.black.contrast(with: backdrop) ? CaptionColor.white : .black
-        let steps = stride(from: 0.1, to: 1, by: 0.1).lazy.map { self.mixed(with: limit, $0) }
-        return steps.first { $0.contrast(with: backdrop) >= Self.comfortable } ?? limit
+    /// Casi blanco o casi negro, con un resto de su tono.
+    func pushed(towards limit: CaptionColor) -> CaptionColor {
+        var color = mixed(with: limit, 0.9)
+        color.alpha = alpha
+        return color
     }
 
-    public static func average(_ colors: [CaptionColor]) -> CaptionColor? {
-        guard !colors.isEmpty else { return nil }
-        func mean(_ part: KeyPath<CaptionColor, Double>) -> Double { colors.reduce(0) { $0 + $1[keyPath: part] } / Double(colors.count) }
-        return CaptionColor(red: mean(\.red), green: mean(\.green), blue: mean(\.blue))
-    }
+    /// Blanco, negro o gris.
+    var isNeutral: Bool { max(red, green, blue) - min(red, green, blue) < 0.1 }
 
     /// El resultado es opaco.
     private func mixed(with other: CaptionColor, _ amount: Double) -> CaptionColor {
         func mix(_ part: KeyPath<CaptionColor, Double>) -> Double { self[keyPath: part] * (1 - amount) + other[keyPath: part] * amount }
         return CaptionColor(red: mix(\.red), green: mix(\.green), blue: mix(\.blue))
+    }
+}
+
+/// Los colores con los que se dibuja un subtítulo en un momento.
+public struct CaptionLook: Equatable, Sendable {
+    public var text: CaptionColor
+    public var outline: CaptionColor
+    public var background: CaptionColor
+
+    /// Lo que dura como poco, en segundos: un destello no debe hacer parpadear la letra.
+    public static let shortest = 0.4
+}
+
+extension CaptionStyle {
+    /// Contraste mínimo para leer un texto con comodidad, según las normas de accesibilidad (WCAG).
+    private static let readable = 4.5
+    /// Parte de la zona de detrás en la que tiene que leerse.
+    private static let enough = 0.7
+
+    /// Los colores que tocan sobre esas zonas del vídeo. Con `last`, lo que se ve ahora no cambia si aún se lee bien:
+    /// cerca del límite iría y vendría.
+    public func look(over video: [CaptionColor], keeping last: CaptionLook? = nil) -> CaptionLook {
+        guard adaptsColor else { return look(textColor, backgroundColor) }
+        let isOpaque = hasBackground && backgroundColor.alpha == 1
+        guard isOpaque || !video.isEmpty else { return last ?? look(textColor, backgroundColor) }
+        // Una caja gris translúcida cambia con la letra. Una opaca o de color se ha elegido a propósito y se respeta.
+        let boxAdapts = hasBackground && !isOpaque && backgroundColor.isNeutral
+        let boxed = isOpaque ? [backgroundColor] : video.map(backgroundColor.over)
+        let text = text(over: hasBackground && !boxAdapts ? boxed : video, keeping: last?.text)
+        guard boxAdapts, share(of: boxed, where: text, reaches: Self.readable) < Self.enough else { return look(text, backgroundColor) }
+        return look(text, backgroundColor.pushed(towards: look(text, backgroundColor).outline))
+    }
+
+    private func text(over backdrop: [CaptionColor], keeping last: CaptionColor?) -> CaptionColor {
+        if let last, share(of: backdrop, where: last, reaches: 3.9) >= Self.enough,
+           last == textColor || share(of: backdrop, where: textColor, reaches: 5.5) < Self.enough { return last }
+        if share(of: backdrop, where: textColor, reaches: Self.readable) >= Self.enough { return textColor }
+        let choices = [textColor, textColor.pushed(towards: .white), textColor.pushed(towards: .black)]
+        // Pasado cierto contraste, más no ayuda: así una zona muy clara no pesa más que varias normales.
+        func score(_ color: CaptionColor) -> Double { backdrop.reduce(0) { $0 + min(color.contrast(with: $1), 7) } }
+        return choices.max { score($0) < score($1) }!
+    }
+
+    private func share(of backdrop: [CaptionColor], where color: CaptionColor, reaches limit: Double) -> Double {
+        Double(backdrop.count { color.contrast(with: $0) >= limit }) / Double(backdrop.count)
+    }
+
+    private func look(_ text: CaptionColor, _ background: CaptionColor) -> CaptionLook {
+        CaptionLook(text: text, outline: text.contrast(with: .black) > text.contrast(with: .white) ? .black : .white, background: background)
     }
 }

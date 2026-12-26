@@ -251,34 +251,21 @@ private func flashesAndBeeps(_ asset: AVAsset) async throws -> (flashes: [Double
         #expect(try await !asset.loadTracks(withMediaType: .audio).isEmpty)
     }
 
-    /// El original se aclara a los 7 s: con el corte 4–6, a los 5 s del resultado.
-    @Test func adaptiveTextFollowsTheVideoBehindIt() async throws {
-        let source = try await FixtureMaker.video(duration: 10, size: size, whiteFrom: 7), output = try FixtureMaker.folder().appending(path: "salida.mp4")
-        var style = CaptionStyle(hasBackground: false)
+    /// El vídeo se aclara a los 5 s, con el mismo subtítulo en pantalla.
+    @Test(arguments: [false, true]) func smartColourFollowsTheVideo(_ hasBox: Bool) async throws {
+        let source = try await FixtureMaker.video(duration: 10, size: size, whiteFrom: 5), output = try FixtureMaker.folder().appending(path: "salida.mp4")
+        var style = CaptionStyle(hasBackground: hasBox)
         style.adaptsColor = true
-        let captions = [ShownCaption(id: UUID(), text: text, range: r(1, 3)), ShownCaption(id: UUID(), text: text, range: r(5.5, 7.5))]
-        try await Exporter.export(AVURLAsset(url: source), source: source, map: CutMap(duration: 10, cuts: [r(4, 6)]), to: output,
+        let captions = [ShownCaption(id: UUID(), text: text, range: r(2, 8))]
+        try await Exporter.export(AVURLAsset(url: source), source: source, map: CutMap(duration: 10, cuts: []), to: output,
                                   captions: CaptionOutput(captions: captions, style: style, burnsIn: true, writesFile: false)) { _ in }
         let half = Int(size.width * size.height) / 2
-        #expect(try await bright(output, at: 2).bottom > 100)
-        // Letra oscura sobre claro: una parte de la mitad de abajo deja de ser clara.
-        let dark = half - (try await bright(output, at: 6.5).bottom)
-        #expect(dark > 100 && dark < half / 4)
-        #expect(try await bright(output, at: 5.2).bottom == half)
-    }
-
-    /// Lo normal es que la vista previa ya lo haya mirado todo: la exportación no debe quedarse esperando.
-    @Test(.timeLimit(.minutes(1))) func exportsWhenEverythingIsAlreadySeen() async throws {
-        let source = try await FixtureMaker.video(duration: 10, size: size), asset = AVURLAsset(url: source)
-        let captions = [ShownCaption(id: UUID(), text: text, range: r(3, 5))], map = CutMap(duration: 10, cuts: [])
-        var style = CaptionStyle(), backdrops = Backdrops()
-        style.adaptsColor = true
-        await backdrops.load(backdrops.missing(for: captions, map: map), from: asset)
-        #expect(backdrops.missing(for: captions, map: map).isEmpty && backdrops.samples(for: captions[0], map: map).count == 3)
-        let output = try FixtureMaker.folder().appending(path: "salida.mp4")
-        try await Exporter.export(asset, source: source, map: map, to: output,
-                                  captions: CaptionOutput(captions: captions, style: style, burnsIn: true, writesFile: false, backdrops: backdrops)) { _ in }
-        #expect(try await bright(output, at: 4).bottom > 100)
+        for time in [2.05, 4.5] { #expect(try await bright(output, at: time).bottom > 100) }
+        // Letra oscura sobre claro: solo una parte de la mitad de abajo deja de ser clara.
+        for time in [5.5, 7.5] {
+            let dark = half - (try await bright(output, at: time).bottom)
+            #expect(dark > 100 && dark < half / 8, "\(time) \(dark)")
+        }
     }
 
     @Test func rotatedVideoKeepsTextUpright() async throws {

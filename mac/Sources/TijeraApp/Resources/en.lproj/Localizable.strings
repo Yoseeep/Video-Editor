@@ -150,5 +150,7 @@
 "captions.textColor" = "Text color";
 "captions.backgroundColor" = "Background color and opacity";
 "captions.adapts" = "Smart color";
-"captions.adapts.help" = "The text gets lighter or darker when it can’t be read over what’s behind it.";
+"captions.adapts.help" = "The text, and its box if it’s translucent, change when they can’t be read over the video.";
+"captions.adapts.acting" = "Changed right now so it can be read.";
+"captions.adapts.resting" = "Right now your chosen colors read well.";
 "export.captions.hidden" = "The subtitles are hidden and won’t be included.";

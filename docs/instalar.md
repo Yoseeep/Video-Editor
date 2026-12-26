@@ -22,7 +22,7 @@ Solo hay que hacerlo una vez por versión.
 
 1. Pulsa **S**, elige el idioma en el que se habla y pulsa **Generar subtítulos**. Se hace en tu Mac. La primera vez, macOS descarga la voz de ese idioma.
 2. Haz clic en un subtítulo para corregirlo. Con él elegido, puedes cambiar su inicio y su fin, dividirlo donde está el vídeo con **⌘D**, unirlo con el siguiente con **⌘J** o borrarlo con **⇧⌘⌫**.
-3. En **Estilo** cambias el tamaño, la posición y los colores de la letra y del fondo, para todos a la vez. Para dejarlos en cualquier sitio, arrástralos sobre el vídeo. Con **Color inteligente**, la letra se aclara o se oscurece cuando no se lee sobre lo que tiene detrás.
+3. En **Estilo** cambias el tamaño, la posición y los colores de la letra y del fondo, para todos a la vez. Para dejarlos en cualquier sitio, arrástralos sobre el vídeo. Con **Color inteligente**, la letra cambia cuando no se lee sobre el vídeo, y la caja translúcida cambia con ella. Una caja opaca o de color se respeta.
 4. El interruptor de arriba, o **⇧S**, los muestra o los oculta sin borrarlos. Ocultos tampoco se exportan.
 5. Al exportar, decide si van en la imagen, en un archivo `.srt` o de las dos formas.
 

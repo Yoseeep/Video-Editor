@@ -188,7 +188,7 @@ extension EditorModel {
 
     var captionOutput: CaptionOutput? {
         guard let captions, captionExport != .none else { return nil }
-        return CaptionOutput(captions: finalCaptions, style: captions.style, burnsIn: captionExport.burnsIn, writesFile: captionExport.writesFile, backdrops: backdrops)
+        return CaptionOutput(captions: finalCaptions, style: captions.style, burnsIn: captionExport.burnsIn, writesFile: captionExport.writesFile)
     }
 
     /// El `.srt` que ya existe y habría que sustituir al guardar ahí el vídeo.

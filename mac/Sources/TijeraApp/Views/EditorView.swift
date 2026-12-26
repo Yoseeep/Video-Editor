@@ -92,8 +92,9 @@ struct EditorView: View {
     }
 
     private var video: some View {
-        PlayerView(player: model.player, caption: model.shownCaption?.text, style: model.captions?.style ?? CaptionStyle(), samples: model.shownSamples,
-                   onMove: model.canEditCaptions ? { model.moveCaptions(to: $0) } : nil)
+        PlayerView(player: model.player, caption: model.shownCaption?.text, style: model.captions?.style ?? CaptionStyle(),
+                   onMove: model.canEditCaptions ? { model.moveCaptions(to: $0) } : nil,
+                   onLook: { if model.smartColorActs != $0 { model.smartColorActs = $0 } })
             .clipShape(.rect(cornerRadius: 8))
             .overlay(alignment: .topLeading) {
                 if model.isPreviewingJoin { badge(L("editor.previewing"), "ear", .purple) }

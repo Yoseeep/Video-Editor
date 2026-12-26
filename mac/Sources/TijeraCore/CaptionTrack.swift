@@ -52,16 +52,6 @@ public struct CaptionStyle: Codable, Equatable, Sendable {
 
     private enum OldKeys: String, CodingKey { case size }
 
-    /// Los colores con los que se dibuja. `video` es el color medio de lo que hay detrás, si se sabe.
-    public func colors(over video: CaptionColor?) -> (text: CaptionColor, outline: CaptionColor) {
-        var text = textColor
-        if adaptsColor {
-            let backdrop = hasBackground ? video.map(backgroundColor.over) ?? (backgroundColor.alpha == 1 ? backgroundColor : nil) : video
-            if let backdrop { text = text.legible(over: backdrop) }
-        }
-        return (text, text.contrast(with: .black) > text.contrast(with: .white) ? .black : .white)
-    }
-
     /// Al pasar a personalizado por primera vez, el subtítulo se queda más o menos donde estaba.
     public mutating func choose(_ position: Position) {
         if position == .custom, place == nil {

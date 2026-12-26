@@ -48,7 +48,8 @@ struct CaptionStyleControls: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Toggle(L("captions.adapts"), isOn: Binding { style.adaptsColor } set: { value in model.editStyle(\.adaptsColor) { $0.adaptsColor = value } })
                             .help(L("captions.adapts"))
-                        Text(L("captions.adapts.help")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(L(style.adaptsColor && model.smartColorActs != nil ? (model.smartColorActs! ? "captions.adapts.acting" : "captions.adapts.resting") : "captions.adapts.help"))
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     .gridCellColumns(2)
                 }
