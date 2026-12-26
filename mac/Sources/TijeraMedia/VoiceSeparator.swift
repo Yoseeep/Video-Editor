@@ -104,8 +104,8 @@ public enum VoiceSeparator {
         }
     }
 
-    private static func set(_ parameter: Int, _ value: AudioUnitParameterValue, on effect: AVAudioUnitEffect) throws {
-        guard AudioUnitSetParameter(effect.audioUnit, AudioUnitParameterID(parameter), kAudioUnitScope_Global, 0, value, 0) == noErr else {
+    private static func set(_ parameter: AudioUnitParameterID, _ value: AudioUnitParameterValue, on effect: AVAudioUnitEffect) throws {
+        guard AudioUnitSetParameter(effect.audioUnit, parameter, kAudioUnitScope_Global, 0, value, 0) == noErr else {
             throw MediaError.separationFailed("")
         }
     }
