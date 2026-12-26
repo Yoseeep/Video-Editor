@@ -267,6 +267,20 @@ private func flashesAndBeeps(_ asset: AVAsset) async throws -> (flashes: [Double
         #expect(try await bright(output, at: 5.2).bottom == half)
     }
 
+    /// Lo normal es que la vista previa ya lo haya mirado todo: la exportación no debe quedarse esperando.
+    @Test(.timeLimit(.minutes(1))) func exportsWhenEverythingIsAlreadySeen() async throws {
+        let source = try await FixtureMaker.video(duration: 10, size: size), asset = AVURLAsset(url: source)
+        let captions = [ShownCaption(id: UUID(), text: text, range: r(3, 5))], map = CutMap(duration: 10, cuts: [])
+        var style = CaptionStyle(), backdrops = Backdrops()
+        style.adaptsColor = true
+        await backdrops.load(backdrops.missing(for: captions, map: map), from: asset)
+        #expect(backdrops.missing(for: captions, map: map).isEmpty && backdrops.samples(for: captions[0], map: map).count == 3)
+        let output = try FixtureMaker.folder().appending(path: "salida.mp4")
+        try await Exporter.export(asset, source: source, map: map, to: output,
+                                  captions: CaptionOutput(captions: captions, style: style, burnsIn: true, writesFile: false, backdrops: backdrops)) { _ in }
+        #expect(try await bright(output, at: 4).bottom > 100)
+    }
+
     @Test func rotatedVideoKeepsTextUpright() async throws {
         let output = try await export(try await FixtureMaker.video(duration: 10, size: size, transform: CGAffineTransform(rotationAngle: .pi / 2)))
         let shown = try await bright(output, at: 4)

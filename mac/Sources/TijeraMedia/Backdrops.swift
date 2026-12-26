@@ -59,6 +59,8 @@ public struct Backdrops: Equatable, Sendable {
 
     /// Mira esos momentos. Uno que no se pueda leer no se vuelve a intentar.
     public mutating func load(_ times: [Double], from asset: AVAsset) async {
+        // Si no se le pide ningún fotograma, el generador no termina nunca.
+        guard !times.isEmpty else { return }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 240, height: 240)
