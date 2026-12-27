@@ -15,7 +15,7 @@ private func fakeSeparation(_ asset: AVAsset, _ id: Int32, _ folder: URL, _ prog
     var voice = Sounds.tone(1_000, 10)
     for range in [48_000..<96_000, 240_000..<384_000] { for index in range { voice[index] = 0 } }
     try Sounds.write([voice], to: folder.appending(path: "voz-\(id).m4a"), compressed: true)
-    try Sounds.write([Sounds.tone(3_000, 10)], to: folder.appending(path: "fondo-limpio-\(id).m4a"), compressed: true)
+    try Sounds.write([Sounds.tone(3_000, 10)], to: folder.appending(path: "fondo-sin-voz-\(id).m4a"), compressed: true)
     progress(1)
 }
 

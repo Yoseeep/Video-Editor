@@ -4,13 +4,17 @@ Prueba del 26 de diciembre de 2026 en un Mac de GitHub, con una voz real y tres 
 
 El fondo era el original menos la voz aislada. Con eco, en él quedaba voz solo 9 a 16 dB por debajo de la original. Pasar el aislador otra vez por el fondo quitaba 1 o 2 dB.
 
-`BackgroundCleaner` compara el fondo con la voz, frecuencia a frecuencia, y deja pasar los golpes secos:
+Una primera versión de `BackgroundCleaner` bajaba esa voz de 10 a 13 dB más. Seguía oyéndose, y en la pista de fondo no debe oírse nada de ella.
 
-| | Voz en el fondo | Sonidos del fondo |
-|---|---|---|
-| Voz real, teclas | 10,6 dB menos | 1,3 dB menos en las teclas |
-| Mónica, teclas | 13,5 dB menos | 3,8 dB menos en las teclas |
-| Otra voz, mucho eco, teclas | 10,1 dB menos | 2,8 dB menos en las teclas |
-| Mónica, golpes y zumbido | 13,2 dB menos | 5,5 dB menos en los golpes |
+Ahora, mientras alguien habla o dura su eco, no sale nada del fondo recibido. En su lugar suena un ruido con el tono y el nivel de la habitación cuando nadie habla. De los golpes secos se dejan pasar los agudos, desde 4 kHz, y se imitan los graves.
 
-La pista de voz no cambia. Con música de fondo, la música baja unos 6 dB mientras se habla. La limpieza va a más de 50 veces la velocidad real.
+| | Parecido con la voz, antes | Ahora | Golpes más fuertes |
+|---|---|---|---|
+| Voz real, teclas | -30 dB | -75 dB | 3,8 dB menos |
+| Mónica, teclas | -31 dB | -67 dB | 7,5 dB menos |
+| Otra voz, mucho eco, teclas | -17 dB | -65 dB | 3,5 dB menos |
+| Mónica, golpes y zumbido | -19 dB | -85 dB | 8,5 dB menos |
+
+El parecido es la parte de la señal que sigue la forma de la voz original. Un reconocedor (faster-whisper `small`, forzado a escribir siempre algo) sacaba palabras de la frase del fondo sin limpiar en dos de las cuatro escenas. Del limpio no saca ninguna en ninguna.
+
+Lo que se pierde: los sonidos suaves y la música que coinciden con la voz se cambian por ruido de habitación. La pista de voz no cambia. La limpieza va a unas 80 veces la velocidad real.

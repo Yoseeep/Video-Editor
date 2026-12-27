@@ -30,7 +30,7 @@ import TijeraCore
     private func separate(_ asset: AVAsset, into folder: URL) async throws -> (voice: [[Float]], background: [[Float]]) {
         let id = try #require(try await asset.loadTracks(withMediaType: .audio).first).trackID
         try await VoiceSeparator.separate(asset, trackID: id, into: folder) { _ in }
-        return (try Sounds.read(folder.appending(path: "voz-\(id).m4a")), try Sounds.read(folder.appending(path: "fondo-limpio-\(id).m4a")))
+        return (try Sounds.read(folder.appending(path: "voz-\(id).m4a")), try Sounds.read(folder.appending(path: "fondo-sin-voz-\(id).m4a")))
     }
 
     private func lag(_ a: [Float], _ b: [Float], from: Int) -> Int {

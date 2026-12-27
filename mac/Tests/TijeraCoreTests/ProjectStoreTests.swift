@@ -112,7 +112,7 @@ import Testing
         audio.update(.voice(2)) { $0.add(Take(file: "toma-a.m4a", length: 1, range: TimeRange(start: 1, end: 2))) }
         p.audio = audio
         try store.save(p)
-        let kept = ["voz-2.m4a", "fondo-limpio-2.m4a", "toma-a.m4a", "otra.m4a"], gone = ["voz-3.m4a", "fondo-limpio-3.m4a", "fondo-2.m4a", "toma-b.m4a", "separando-x-voz-2.m4a"]
+        let kept = ["voz-2.m4a", "fondo-sin-voz-2.m4a", "toma-a.m4a", "otra.m4a"], gone = ["voz-3.m4a", "fondo-sin-voz-3.m4a", "fondo-2.m4a", "fondo-limpio-2.m4a", "toma-b.m4a", "separando-x-voz-2.m4a"]
         for name in kept + gone { try Data("x".utf8).write(to: store.folder(for: p.id).appending(path: name)) }
         store.sweep()
         let left = try FileManager.default.contentsOfDirectory(atPath: store.folder(for: p.id).path)

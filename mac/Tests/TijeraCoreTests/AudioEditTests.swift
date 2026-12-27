@@ -67,7 +67,7 @@ private func take(_ a: Double, _ b: Double, length: Double? = nil) -> Take { Tak
 
     @Test func joinForgetsVoiceAndBackground() {
         var edit = split
-        #expect(edit.files == ["voz-2.m4a", "fondo-limpio-2.m4a"])
+        #expect(edit.files == ["voz-2.m4a", "fondo-sin-voz-2.m4a"])
         edit.update(.voice(2)) { $0.add(take(1, 2)) }
         #expect(edit.files.contains("toma-1.m4a"))
         edit.join(2)
