@@ -22,7 +22,8 @@ import Testing
         #expect(AppCommand.matching(characters: "\u{F700}") == .previous)
         #expect(AppCommand.matching(characters: "\u{1B}") == .deselect)
         #expect(AppCommand.matching(characters: "i") == .markStart && AppCommand.matching(characters: "f") == .markEnd)
-        #expect(AppCommand.matching(characters: "x") == nil)
+        #expect(AppCommand.matching(characters: "\u{7F}") == .eraseInTrack && AppCommand.matching(characters: "\u{7F}", shift: true) == .removeTrack)
+        #expect(AppCommand.matching(characters: "k") == nil)
         #expect(AppCommand.matching(characters: "c", command: true) == nil)
     }
 

@@ -82,6 +82,14 @@ import Testing
         #expect(released == 1)
     }
 
+    /// macOS solo olvida el permiso mientras la app sigue en su sitio.
+    @Test @MainActor func forgetsTheMicrophonePermission() async throws {
+        var steps: [String] = []
+        _ = try await uninstaller.run(resetPermissions: { steps.append("permiso"); throw CannotMove() },
+                                      moveApp: { steps.append("app") }, removeDataAnyway: { false })
+        #expect(steps == ["permiso", "app"])
+    }
+
     @Test @MainActor func canStillRemoveDataWhenTheAppCannotBeMoved() async throws {
         let work = try create("Library/Application Support/\(id)/Trabajos/a/project.json")
         #expect(try await !uninstaller.run(moveApp: { throw CannotMove() }, removeDataAnyway: { false }))

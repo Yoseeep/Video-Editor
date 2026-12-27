@@ -10,6 +10,7 @@ struct ViewSwitch: NSViewRepresentable {
 
     func updateNSView(_ control: Control, context: Context) {
         control.onChange = { showsOriginal = $0 }
+        control.isEnabled = context.environment.isEnabled
         control.show(original: showsOriginal, hasCuts: hasCuts)
     }
 

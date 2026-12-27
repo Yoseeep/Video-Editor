@@ -28,7 +28,7 @@ public enum Exporter {
 
     /// Escribe el resultado en un temporal y solo lo mueve a su sitio cuando está completo.
     public static func export(_ asset: AVAsset, source: URL, map: CutMap, to destination: URL,
-                              captions: CaptionOutput? = nil, replacesCaptionFile: Bool = false,
+                              sound: Sound? = nil, captions: CaptionOutput? = nil, replacesCaptionFile: Bool = false,
                               progress: @escaping @Sendable (Double) -> Void) async throws {
         guard !isSameFile(source, destination) else { throw MediaError.wouldOverwriteSource }
         let files = FileManager.default
@@ -36,7 +36,7 @@ public enum Exporter {
         let captions = captions.flatMap { $0.captions.isEmpty ? nil : $0 }
         let captionFile = captions?.writesFile == true ? captionFile(for: destination) : nil
         if let captionFile, !replacesCaptionFile, files.fileExists(atPath: captionFile.path) { throw MediaError.captionFileExists }
-        let edited = try await CompositionBuilder.build(from: asset, map: map)
+        let edited = try await CompositionBuilder.build(from: asset, map: map, sound: sound)
         let overlay = if let captions, captions.burnsIn { try await burnIn(captions, on: edited.composition) } else { nil as AVVideoComposition? }
         guard files.isWritableFile(atPath: destination.deletingLastPathComponent().path),
               let folder = try? files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)

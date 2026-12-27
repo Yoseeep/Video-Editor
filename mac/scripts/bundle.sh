@@ -29,6 +29,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>To record a correction over the voice in your video. Nothing leaves your Mac.</string>
   <key>CFBundleDocumentTypes</key><array><dict>
     <key>CFBundleTypeName</key><string>Video</string>
     <key>CFBundleTypeRole</key><string>Viewer</string>
@@ -37,7 +38,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
   </dict></array>
 </dict></plist>
 PLIST
-codesign --force --options runtime --sign - "$app"
+# Sin este permiso, el modo protegido deja el micrófono en silencio.
+codesign --force --options runtime --entitlements "$root/Tijera.entitlements" --sign - "$app"
+codesign -d --entitlements - "$app" 2>/dev/null | grep -q audio-input || { echo "Falta el permiso del micrófono"; exit 1; }
 codesign --verify --strict "$app"
 size=$(du -sm "$app" | cut -f1)
 echo "TAMAÑO de la app: $(du -sk "$app" | cut -f1) KB"

@@ -1,15 +1,14 @@
 import Accelerate
 import AVFoundation
-import Synchronization
 import TijeraCore
 
 public enum AudioAnalyzer {
     private static let sampleRate = 48_000.0
 
-    /// Mide el volumen de las pistas que suenan, mezcladas. Devuelve `nil` si el vídeo no tiene audio.
-    public static func envelope(of asset: AVAsset, window: Double = 0.01,
+    /// Mide el volumen de las pistas que suenan, mezcladas, o solo el de `trackID`. Devuelve `nil` si el vídeo no tiene audio.
+    public static func envelope(of asset: AVAsset, trackID: CMPersistentTrackID? = nil, window: Double = 0.01,
                                 progress: @escaping @Sendable (Double) -> Void) async throws -> LevelEnvelope? {
-        let tracks = try await TrackSelection.tracks(of: asset, .audio)
+        let tracks = try await TrackSelection.tracks(of: asset, .audio).filter { trackID == nil || $0.trackID == trackID }
         guard !tracks.isEmpty else { return nil }
         let duration = try await asset.load(.duration).seconds
 
@@ -21,21 +20,9 @@ public enum AudioAnalyzer {
         ])
         output.alwaysCopiesSampleData = false
         reader.add(output)
-        // Leer bloquea el hilo. Si se hiciera en los hilos de Swift, analizar varios vídeos a la vez los agotaría
-        // y ninguno terminaría, así que cada análisis usa su propia cola.
         nonisolated(unsafe) let (source, samples) = (reader, output)
-        let cancelled = Atomic(false)
-        let energy = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                DispatchQueue(label: "tijera.analisis", qos: .userInitiated).async {
-                    continuation.resume(with: Result {
-                        try read(samples, from: source, duration: duration, window: window,
-                                 isCancelled: { cancelled.load(ordering: .relaxed) }, progress: progress)
-                    })
-                }
-            }
-        } onCancel: {
-            cancelled.store(true, ordering: .relaxed)
+        let energy = try await onOwnQueue("analisis") { isCancelled in
+            try read(samples, from: source, duration: duration, window: window, isCancelled: isCancelled, progress: progress)
         }
 
         let windowSamples = Float((window * sampleRate).rounded())

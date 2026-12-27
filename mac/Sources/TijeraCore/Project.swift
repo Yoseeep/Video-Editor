@@ -14,6 +14,8 @@ public struct Project: Codable, Identifiable, Equatable, Sendable {
     public var review: ReviewState
     /// Falta en los trabajos guardados antes de que hubiera subtítulos.
     public var captions: CaptionTrack?
+    /// Falta si nadie ha tocado las pistas de sonido.
+    public var audio: AudioEdit?
     public var updatedAt: Date
 
     public init(id: UUID = UUID(), sourcePath: String, bookmark: Data, convertedFile: String? = nil,
