@@ -145,7 +145,8 @@ Límite: la imagen no cambia. Si se ve la boca de quien habla, puede notarse. El
 - **En la web**, y en Mac si el de Apple no da buen resultado, el candidato es [Inworld Voice Isolator](https://rits.shanghai.nyu.edu/ai/inworld-open-sources-a-48-khz-voice-isolator-in-two-checkpoints/), de licencia Apache 2.0. Según sus autores, no elimina bien una voz de fondo de volumen parecido a la principal. Por su número de parámetros ocuparía entre 64 y 256 MB; es un cálculo, no una medida.
 - Alternativa más ligera para la web: [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), que reduce ruido.
 - Los modelos se descargan la primera vez que se usan, con su tamaño avisado antes.
-- No se promete una pista por cada fuente de sonido. Separar a varias personas entre sí queda para más adelante.
+- **[pedido, 27 de diciembre de 2026]** Lo que no es la voz se reparte por tipos: gente, música y ruidos. Debe sonar natural, sin ruido fabricado, y sin que se oiga la voz principal. Como idea menos firme, una pista por persona que habla. Plan, pendiente de aprobar: `docs/superpowers/plans/2026-12-27-mac-tipos-de-sonido.md`.
+- No se promete separar a dos personas que hablan justo a la vez.
 
 ### Subtítulos
 - En Mac se usa el transcriptor de Apple ([macOS 26 o posterior](https://developer.apple.com/documentation/speech/speechtranscriber)). En la web, un modelo Whisper que se descarga la primera vez. Los textos pueden variar un poco entre ambos.
