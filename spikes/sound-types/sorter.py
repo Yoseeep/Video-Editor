@@ -28,25 +28,42 @@ def network():
     t.F = Functional()
     return t.TIGERDNR.from_pretrained('JusperLee/TIGER-DnR', revision='b7a59560bbca10febbcd46fb01600f868e587f57').eval()
 
-class Masks(nn.Module):
-    """Espectro [1, 2, 1025, 1034] a la máscara compleja de cada tipo [1, 6, 1025, 1034]."""
-    def __init__(self, whole):
-        super().__init__(); self.nets = nn.ModuleList([whole.dialog, whole.music, whole.effect]); self.pick = [2, 0, 1]
+class Front(nn.Module):
+    """Espectro [1, 2, 1025, 1034] a 57 bandas [1, 132, 57, 1034]."""
+    def __init__(self, net): super().__init__(); self.BN, self.widths = net.BN, [int(w) for w in net.band_width]
     def forward(self, spec):
-        out = []
-        for net, k in zip(self.nets, self.pick):
-            at, bands = 0, []
-            for i, w in enumerate(net.band_width):
-                w = int(w); bands.append(net.BN[i](spec[:, :, at:at + w].reshape(1, 2 * w, FRAMES))); at += w
-            deep = net.separator(torch.stack(bands, 1)); parts = []
-            for i, w in enumerate(net.band_width):
-                w = int(w); o = net.mask[i](deep[:, i]).reshape(4, net.num_output, w, FRAMES)
-                m = o[0:2] * torch.sigmoid(o[2:4]); total = m.sum(1)
-                re = m[0, k] - (total[0] - 1) / net.num_output; im = m[1, k] - total[1] / net.num_output
-                parts.append(torch.stack([re, im]))
-            out.append(torch.cat(parts, 1))
-        return torch.cat(out, 0).unsqueeze(0)
-
+        at, bands = 0, []
+        for norm, w in zip(self.BN, self.widths): bands.append(norm(spec[:, :, at:at + w].reshape(1, 2 * w, FRAMES))); at += w
+        return torch.stack(bands, 2)
+class Block(nn.Module):
+    """El bloque que se repite 8 veces con los mismos pesos: en la conversión basta con una."""
+    def __init__(self, net): super().__init__(); self.deep = net.separator
+    def forward(self, x, start):
+        y = self.deep.freq_time_process(x, 1, 57, 132, FRAMES); return y, self.deep.concat_block(start + y)
+class Back(nn.Module):
+    """Bandas a la máscara compleja del tipo `k` [1, 2, 1025, 1034]."""
+    def __init__(self, net, k): super().__init__(); self.mask, self.widths, self.k, self.n = net.mask, [int(w) for w in net.band_width], k, net.num_output
+    def forward(self, y):
+        parts = []
+        for i, w in enumerate(self.widths):
+            o = self.mask[i](y[:, :, i]).reshape(4, self.n, w, FRAMES); m = o[0:2] * torch.sigmoid(o[2:4]); total = m.sum(1)
+            parts.append(torch.stack([m[0, self.k] - (total[0] - 1) / self.n, m[1, self.k] - total[1] / self.n]))
+        return torch.cat(parts, 1).unsqueeze(0)
+def pieces(whole):
+    return {kind: (Front(net).eval(), Block(net).eval(), Back(net, k).eval())
+            for kind, net, k in (('gente', whole.dialog, 2), ('musica', whole.music, 0), ('ruidos', whole.effect, 1))}
+def chain(front, block, back, spec):
+    x = start = front(spec)
+    for _ in range(8): y, x = block(x, start)
+    return back(y)
+def packaged(folder, unit):
+    """Los nueve modelos de Core ML, encadenados como en la app."""
+    import coremltools as ct
+    nets = [[ct.models.MLModel(f'{folder}/{kind}-{part}.mlpackage', compute_units=unit) for part in ('front', 'block', 'back')] for kind in KINDS]
+    def masks(spec):
+        return np.concatenate([chain(lambda s: f.predict({'mix': s})['x'], lambda x, s: (lambda r: (r['y'], r['next']))(b.predict({'x': x, 'start': s})),
+                                     lambda y: e.predict({'y': y})['mask'], spec) for f, b, e in nets], 1)
+    return masks
 window = torch.hann_window(WIN)
 def spectrum(x): return torch.stft(torch.as_tensor(x, dtype=torch.float32), WIN, HOP, window=window, return_complex=True)
 def sound(S, n): return torch.istft(S, WIN, HOP, window=window, length=n).numpy()

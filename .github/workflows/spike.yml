@@ -27,7 +27,7 @@ jobs:
     name: Pasar el modelo a Core ML
     runs-on: macos-26
     continue-on-error: true
-    timeout-minutes: 30
+    timeout-minutes: 12
     needs: sonido
     steps:
       - uses: actions/checkout@v4
@@ -56,21 +56,7 @@ jobs:
       - run: |
           set -e; pip install -q torch==2.7.0 coremltools==9.0 'numpy<2.4' soundfile soxr faster-whisper
           chmod +x escenas/run; mkdir -p TIGER; cd spikes/sound-types
-          python measure.py ../../escenas "$(ls -d ../../modelo/*16.mlpackage)"
+          python measure.py ../../escenas ../../modelo
       - run: |
           cd escenas; for f in bar-mix bar-voz bar-gente bar-musica bar-ruidos bar-resto-* bar-original-* casa-resto-*; do f=${f%.wav}
           afconvert -f m4af -d aac -b 96000 "$f.wav" "$f.m4a"; echo "SONIDO $f $(base64 -i "$f.m4a" | tr -d '\n' | fold -w 60000 | tr '\n' ' ')" | tr ' ' '\n' | sed 's/^/S:/'; done
-  personas:
-    name: Quién habla
-    runs-on: macos-26
-    continue-on-error: true
-    timeout-minutes: 15
-    needs: sonido
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: escenas, path: s }
-      - run: |
-          cd spikes/sound-types/speakers; swift build -c release 2>&1 | tail -30
-          ls -la .build/release/speakers; .build/release/speakers ../../../s/bar-voz.wav ../../../s/turnos.txt
-          du -sh ~/Library/Application\ Support/FluidAudio/Models/* || true
