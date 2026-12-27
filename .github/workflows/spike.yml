@@ -7,7 +7,10 @@ permissions:
   actions: read
 jobs:
   casos:
-    name: Dónde pone la red cada sonido
+    name: Sonidos para oír (${{ matrix.where }})
+    strategy:
+      fail-fast: false
+      matrix: { where: [lejos, cerca] }
     runs-on: macos-26
     continue-on-error: true
     timeout-minutes: 15
@@ -18,6 +21,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { pattern: '[em]*', run-id: 52045316371, github-token: '${{ github.token }}' }
       - run: |
-          set -e; pip install -q torch==2.7.0 coremltools==9.0 'numpy<2.4' soundfile soxr
+          set -e; pip install -q torch==2.7.0 coremltools==9.0 'numpy<2.4' soundfile soxr faster-whisper; chmod +x escenas/run
           cd spikes/sound-types; mkdir -p TIGER; curl -sSLo m.ogg https://raw.githubusercontent.com/librosa/data/main/audio/Kevin_MacLeod_-_Vibe_Ace.hq.ogg
-          python probe.py ../../escenas ../../modelo
+          python listen.py ../../escenas ../../modelo ${{ matrix.where }}
