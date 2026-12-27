@@ -13,7 +13,7 @@ cases = {'música seca': [dry], 'música con eco': [echo], 'murmullo': [crowd], 
          'música con algo de eco y murmullo': [half, crowd], 'música con eco y una voz': [echo, near], 'música seca, murmullo, risas y vasos': [dry, crowd, noise]}
 db = lambda x: 10 * np.log10(np.mean(x ** 2) + 1e-12)
 for name, src in cases.items():
-    x = sum(src); S = spectrum(x / np.sqrt(np.mean(x ** 2)) * .1); m = np.asarray(masks(torch.view_as_real(S).permute(2, 0, 1)[None].contiguous().numpy()), dtype='f4'); m = m[:, :, 0] + 1j * m[:, :, 1]
+    x = sum(src); S = spectrum(x / np.sqrt(np.mean(x ** 2)) * .1); m = np.asarray(masks(torch.view_as_real(S).permute(2, 0, 1)[None].contiguous().numpy()), dtype='f4'); m = m[:, 0] + 1j * m[:, 1]
     out = abs(S.numpy() * ratio(m)) ** 2; share = 100 * out.sum((1, 2)) / out.sum()
     line = ', '.join(f'{k} {v:.0f} %' for k, v in zip(KINDS, share)); detail = ''
     if len(src) > 1:
