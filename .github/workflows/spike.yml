@@ -43,7 +43,10 @@ jobs:
         if: always()
         with: { name: modelo, path: spikes/sound-types/out, retention-days: 7 }
   medidas:
-    name: Separar y medir
+    name: Separar y medir (${{ matrix.scene }}, ${{ matrix.source }})
+    strategy:
+      fail-fast: false
+      matrix: { scene: [bar, casa], source: [resto, original] }
     runs-on: macos-26
     continue-on-error: true
     timeout-minutes: 30
@@ -53,10 +56,11 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - uses: actions/download-artifact@v4
+        with: { pattern: '[em]*' }
       - run: |
           set -e; pip install -q torch==2.7.0 coremltools==9.0 'numpy<2.4' soundfile soxr faster-whisper
           chmod +x escenas/run; mkdir -p TIGER; cd spikes/sound-types
-          python measure.py ../../escenas ../../modelo
-      - run: |
-          cd escenas; for f in bar-mix bar-voz bar-gente bar-musica bar-ruidos bar-resto-* bar-original-* casa-resto-*; do f=${f%.wav}
-          afconvert -f m4af -d aac -b 96000 "$f.wav" "$f.m4a"; echo "SONIDO $f $(base64 -i "$f.m4a" | tr -d '\n' | fold -w 60000 | tr '\n' ' ')" | tr ' ' '\n' | sed 's/^/S:/'; done
+          python measure.py ../../escenas ../../modelo ${{ matrix.scene }} ${{ matrix.source }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'separado-${{ matrix.scene }}-${{ matrix.source }}', path: 'escenas/${{ matrix.scene }}-${{ matrix.source }}-*.wav', retention-days: 7 }

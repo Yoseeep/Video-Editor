@@ -5,9 +5,14 @@ import AudioToolbox
 let sr = 48_000.0, format = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 1)!, args = CommandLine.arguments
 func read(_ path: String) throws -> [Float] {
     let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
-    let b = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
-    try file.read(into: b)
-    return Array(UnsafeBufferPointer(start: b.floatChannelData![0], count: Int(b.frameLength)))
+    let b = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 48_000)!
+    var result: [Float] = []
+    // Una sola lectura puede dar menos de lo que se pide.
+    while file.framePosition < file.length {
+        try file.read(into: b)
+        result += UnsafeBufferPointer(start: b.floatChannelData![0], count: Int(b.frameLength))
+    }
+    return result
 }
 func buffer(_ x: [Float]) -> AVAudioPCMBuffer {
     let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(x.count))!
