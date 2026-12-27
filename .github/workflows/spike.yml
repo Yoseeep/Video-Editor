@@ -4,64 +4,20 @@ on:
     paths: ['spikes/sound-types/**', '.github/workflows/spike.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
-  sonido:
-    name: Escenas y voz aislada
+  casos:
+    name: Dónde pone la red cada sonido
     runs-on: macos-26
     continue-on-error: true
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: |
-          set -e; d="$RUNNER_TEMP/s"; mkdir -p "$d"
-          pip install -q numpy scipy soundfile soxr pyarrow
-          python spikes/sound-types/scene.py "$d"
-          swiftc -O -swift-version 5 spikes/sound-types/main.swift mac/Sources/TijeraCore/BackgroundCleaner.swift -o "$d/run"
-          for s in bar casa; do "$d/run" aislar "$d/$s-mix.wav" "$d/$s-voz.wav"; done
-          rm -rf "$d/src"
-      - uses: actions/upload-artifact@v4
-        with: { name: escenas, path: '${{ runner.temp }}/s', retention-days: 7 }
-  modelo:
-    name: Pasar el modelo a Core ML
-    runs-on: macos-26
-    continue-on-error: true
-    timeout-minutes: 12
-    needs: sonido
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - uses: actions/download-artifact@v4
-        with: { name: escenas, path: s }
+        with: { pattern: '[em]*', run-id: 52045316371, github-token: '${{ github.token }}' }
       - run: |
-          set -e; pip install -q torch==2.7.0 coremltools==9.0 'numpy<2.4' scipy soundfile soxr huggingface_hub safetensors librosa 'typeguard<3' packaging 'setuptools<81' einops
-          cd spikes/sound-types; git clone -q https://github.com/JusperLee/TIGER; git -C TIGER checkout -q 9f18d4a10a7137e1ce8052cfb62215179f1287b6
-          mkdir -p out; python convert.py ../../s/bar-mix.wav out
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: modelo, path: spikes/sound-types/out, retention-days: 7 }
-  medidas:
-    name: Separar y medir (${{ matrix.scene }}, ${{ matrix.source }})
-    strategy:
-      fail-fast: false
-      matrix: { scene: [bar, casa], source: [resto, original] }
-    runs-on: macos-26
-    continue-on-error: true
-    timeout-minutes: 30
-    needs: modelo
-    if: needs.modelo.result == 'success'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - uses: actions/download-artifact@v4
-        with: { pattern: '[em]*' }
-      - run: |
-          set -e; pip install -q torch==2.7.0 coremltools==9.0 'numpy<2.4' soundfile soxr faster-whisper
-          chmod +x escenas/run; mkdir -p TIGER; cd spikes/sound-types
-          python measure.py ../../escenas ../../modelo ${{ matrix.scene }} ${{ matrix.source }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'separado-${{ matrix.scene }}-${{ matrix.source }}', path: 'escenas/${{ matrix.scene }}-${{ matrix.source }}-*.wav', retention-days: 7 }
+          set -e; pip install -q torch==2.7.0 coremltools==9.0 'numpy<2.4' soundfile soxr
+          cd spikes/sound-types; mkdir -p TIGER; curl -sSLo m.ogg https://raw.githubusercontent.com/librosa/data/main/audio/Kevin_MacLeod_-_Vibe_Ace.hq.ogg
+          python probe.py ../../escenas ../../modelo
