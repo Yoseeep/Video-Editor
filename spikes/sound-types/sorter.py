@@ -4,17 +4,18 @@ sys.path.insert(0, 'TIGER')
 SR, WIN, HOP, LENGTH, FRAMES = 44100, 2048, 512, 529200, 1034
 KINDS = ['gente', 'musica', 'ruidos']
 
-def pool(x, output_size):   # igual que adaptive_avg_pool1d, con pesos fijos
-    n, m = x.shape[-1], output_size
+# Con números fijos, no calculados al trazar: si no, la conversión los guarda mal.
+def pool(x, output_size):   # igual que adaptive_avg_pool1d
+    n, m = int(x.shape[-1]), int(output_size)
     if n == m: return x
-    w = torch.zeros(n, m)
+    w = np.zeros((n, m), 'f4')
     for i in range(m):
         a, b = i * n // m, -((-(i + 1) * n) // m); w[a:b, i] = 1 / (b - a)
-    return torch.matmul(x, w)
-def stretch(x, size, mode):
-    n = x.shape[-1]
+    return torch.matmul(x, torch.from_numpy(w))
+def stretch(x, size, mode):   # igual que interpolate con «nearest»
+    n = int(x.shape[-1]); size = int(size)
     if n == size: return x
-    return x[..., torch.arange(size) * n // size]
+    return torch.index_select(x, -1, torch.from_numpy(np.arange(size, dtype='i4') * n // size))
 
 def network():
     # Sus paquetes cargan también lo de entrenar: aquí solo hacen falta tres archivos.
@@ -56,7 +57,7 @@ def chain(front, block, back, spec):
     x = start = front(spec)
     for _ in range(8): y, x = block(x, start)
     return back(y)
-def packaged(folder, unit, block='block32'):
+def packaged(folder, unit, block='block16'):
     """Los modelos de Core ML, encadenados como en la app. Da [3 redes, 3 tipos, 2, 1025, 1034]."""
     import coremltools as ct
     nets = [[ct.models.MLModel(f'{folder}/{kind}-{part}.mlpackage', compute_units=unit) for part in ('front', block, 'back')] for kind in KINDS]
