@@ -17,7 +17,12 @@ def stretch(x, size, mode):
     return x[..., torch.arange(size) * n // size]
 
 def network():
-    import look2hear.models.tiger_dnr as t
+    # Sus paquetes cargan también lo de entrenar: aquí solo hacen falta tres archivos.
+    import importlib, types
+    for name in ('look2hear', 'look2hear.models', 'look2hear.layers'):
+        sys.modules[name] = types.ModuleType(name); sys.modules[name].__path__ = ['TIGER/' + name.replace('.', '/')]
+    for name in ('activations', 'normalizations'): setattr(sys.modules['look2hear.layers'], name, importlib.import_module('look2hear.layers.' + name))
+    t = importlib.import_module('look2hear.models.tiger_dnr')
     class Functional:
         def __getattr__(self, name): return {'adaptive_avg_pool1d': pool, 'interpolate': stretch}.get(name) or getattr(F, name)
     t.F = Functional()
