@@ -44,12 +44,15 @@ class Across(nn.Module):
         y = self.path[0](x.permute(0, 3, 1, 2).reshape(FRAMES, 132, 57)).reshape(1, FRAMES, 132, 57).permute(0, 2, 1, 3)
         return self.path[2](self.path[1](y)).permute(0, 1, 3, 2) + x
 class Along(nn.Module):
-    """Mira cada banda a lo largo del tiempo, y prepara la vuelta siguiente."""
-    def __init__(self, net): super().__init__(); self.path, self.join = net.separator.frame_path, net.separator.concat_block
-    def forward(self, z, start):
+    """Mira cada banda a lo largo del tiempo."""
+    def __init__(self, net): super().__init__(); self.path = net.separator.frame_path
+    def forward(self, z):
         y = self.path[0](z.permute(0, 2, 1, 3).reshape(57, 132, FRAMES)).reshape(1, 57, 132, FRAMES).permute(0, 2, 1, 3)
-        y = self.path[2](self.path[1](y)) + z
-        return y, self.join(start + y)
+        return self.path[2](self.path[1](y)) + z
+class Join(nn.Module):
+    """Prepara la vuelta siguiente."""
+    def __init__(self, net): super().__init__(); self.join = net.separator.concat_block
+    def forward(self, y, start): return self.join(start + y)
 class Back(nn.Module):
     """Bandas a la máscara compleja de cada tipo [3, 2, 1025, 1034], en el orden de KINDS."""
     def __init__(self, net): super().__init__(); self.mask, self.widths, self.n = net.mask, [int(w) for w in net.band_width], net.num_output
@@ -61,17 +64,17 @@ class Back(nn.Module):
             parts.append(torch.stack([torch.stack([re[k], im[k]]) for k in (2, 0, 1)]))
         return torch.cat(parts, 2)
 def pieces(whole):
-    return {kind: (Front(net).eval(), Across(net).eval(), Along(net).eval(), Back(net).eval()) for kind, net in (('gente', whole.dialog), ('musica', whole.music), ('ruidos', whole.effect))}
-def chain(front, across, along, back, spec):
+    return {kind: (Front(net).eval(), Across(net).eval(), Along(net).eval(), Join(net).eval(), Back(net).eval()) for kind, net in (('gente', whole.dialog), ('musica', whole.music), ('ruidos', whole.effect))}
+def chain(front, across, along, join, back, spec):
     x = start = front(spec)
-    for _ in range(8): y, x = along(across(x), start)
+    for _ in range(8): y = along(across(x)); x = join(y, start)
     return back(y)
 def packaged(folder, unit):
     """Los modelos de Core ML, encadenados como en la app. Da [3 redes, 3 tipos, 2, 1025, 1034]."""
     import coremltools as ct
-    nets = [[ct.models.MLModel(f'{folder}/{kind}-{part}.mlpackage', compute_units=unit) for part in ('front', 'across', 'along', 'back')] for kind in KINDS]
-    def run(f, a, b, e, spec):
-        return chain(lambda s: f.predict({'mix': s})['x'], lambda x: a.predict({'x': x})['z'], lambda z, s: (lambda r: (r['y'], r['next']))(b.predict({'z': z, 'start': s})), lambda y: e.predict({'y': y})['mask'], spec)
+    nets = [[ct.models.MLModel(f'{folder}/{kind}-{part}.mlpackage', compute_units=unit) for part in ('front', 'across', 'along', 'join', 'back')] for kind in KINDS]
+    def run(f, a, b, j, e, spec):
+        return chain(lambda s: f.predict({'mix': s})['x'], lambda x: a.predict({'x': x})['z'], lambda z: b.predict({'z': z})['y'], lambda y, s: j.predict({'y': y, 'start': s})['next'], lambda y: e.predict({'y': y})['mask'], spec)
     return lambda spec: np.stack([run(*net, spec) for net in nets])
 def ratio(m): p = abs(m) ** 2; return p / (p.sum(0) + 1e-9)
 # Qué hacer con las 3 redes, cada una entrenada para un tipo pero capaz de dar los tres.

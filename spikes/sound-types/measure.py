@@ -1,5 +1,5 @@
 # Prueba desechable. python measure.py <carpeta> <modelos> <bar|casa> <original|resto>
-import os, re, subprocess, sys, time, numpy as np, soundfile as sf, soxr, coremltools as ct
+import base64, os, re, subprocess, sys, time, numpy as np, soundfile as sf, soxr, coremltools as ct
 from sorter import *
 from faster_whisper import WhisperModel
 folder, path, scene, source = sys.argv[1:]; R = 48000
@@ -32,3 +32,11 @@ for recipe, parts in results.items():
         sf.write(f'{folder}/{name}-{k}.wav', p, R, subtype='FLOAT'); real = true[k.split('-')[0]]
         snr = db(real) - db(p - real) if real.any() else float('nan')
         print(f'   {k}: nivel {db(p):.1f} (verdad {db(real):.1f}), fidelidad {snr:.1f} dB, voz {like(p, main):.0f} dB, palabras {words(p) if recipe != "media" else ""}', flush=True)
+# Los sonidos, en el registro, para poder oírlos.
+if scene == 'bar':
+    for recipe in results:
+        for k in (*KINDS, 'gente-baja'):
+            f = f'{folder}/{scene}-{source}-{recipe}-{k}'; subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', '-b', '64000', f + '.wav', f + '.m4a'], check=True)
+            b = base64.b64encode(open(f + '.m4a', 'rb').read()).decode(); print(f'S:SONIDO {os.path.basename(f)}')
+            for i in range(0, len(b), 60000): print('S:' + b[i:i + 60000])
+    print('S:FIN', flush=True)
