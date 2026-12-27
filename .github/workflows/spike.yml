@@ -1,0 +1,72 @@
+name: Prueba desechable
+on:
+  push:
+    paths: ['spikes/sound-types/**', '.github/workflows/spike.yml']
+permissions:
+  contents: read
+jobs:
+  sonido:
+    name: Escenas y voz aislada
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          set -e; d="$RUNNER_TEMP/s"; mkdir -p "$d"
+          pip install -q numpy scipy soundfile soxr pyarrow
+          python spikes/sound-types/scene.py "$d"
+          swiftc -O -swift-version 5 spikes/sound-types/main.swift mac/Sources/TijeraCore/BackgroundCleaner.swift -o "$d/run"
+          for s in bar casa; do "$d/run" aislar "$d/$s-mix.wav" "$d/$s-voz.wav"; done
+          rm -rf "$d/src"
+      - uses: actions/upload-artifact@v4
+        with: { name: escenas, path: '${{ runner.temp }}/s', retention-days: 7 }
+  modelo:
+    name: Pasar el modelo a Core ML
+    runs-on: macos-26
+    timeout-minutes: 30
+    needs: sonido
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+        with: { name: escenas, path: s }
+      - run: |
+          set -e; pip install -q torch==2.7.0 coremltools==9.0 'numpy<2.4' scipy soundfile soxr huggingface_hub safetensors librosa 'typeguard<3' packaging 'setuptools<81' einops
+          cd spikes/sound-types; git clone -q https://github.com/JusperLee/TIGER; git -C TIGER checkout -q 9f18d4a10a7137e1ce8052cfb62215179f1287b6
+          mkdir -p out; python convert.py ../../s/bar-mix.wav out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: modelo, path: spikes/sound-types/out, retention-days: 7 }
+  medidas:
+    name: Separar y medir
+    runs-on: macos-26
+    timeout-minutes: 30
+    needs: modelo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+      - run: |
+          set -e; pip install -q torch==2.7.0 coremltools==9.0 'numpy<2.4' soundfile soxr faster-whisper
+          chmod +x escenas/run; mkdir -p TIGER; cd spikes/sound-types
+          python measure.py ../../escenas "$(ls -d ../../modelo/*16.mlpackage)"
+      - run: |
+          cd escenas; for f in bar-mix bar-voz bar-gente bar-musica bar-ruidos bar-resto-* bar-original-* casa-resto-*; do f=${f%.wav}
+          afconvert -f m4af -d aac -b 96000 "$f.wav" "$f.m4a"; echo "SONIDO $f $(base64 -i "$f.m4a" | tr -d '\n' | fold -w 60000 | tr '\n' ' ')" | tr ' ' '\n' | sed 's/^/S:/'; done
+  personas:
+    name: Quién habla
+    runs-on: macos-26
+    timeout-minutes: 15
+    needs: sonido
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: escenas, path: s }
+      - run: |
+          cd spikes/sound-types/speakers; swift build -c release 2>&1 | tail -30
+          ls -la .build/release/speakers; .build/release/speakers ../../../s/bar-voz.wav ../../../s/turnos.txt
+          du -sh ~/Library/Application\ Support/FluidAudio/Models/* || true
