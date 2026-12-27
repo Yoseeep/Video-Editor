@@ -26,7 +26,21 @@ En la habitación tranquila con teclas, los ruidos quedan a 12,5 dB y la voz en 
 
 96 % de acierto en el tiempo en que habla una sola persona, las dos identificadas, 1,3 s para 36 s de sonido, 21 MB de modelos. Apareció una tercera persona falsa de 2,6 s, casi seguro un sonido que dejó pasar el aislador: hay que descartar las muy breves.
 
-## Alternativas, sin probar
+## HTDemucs para la música (28 de diciembre, a petición de Jose Manuel)
 
-- HTDemucs en Core ML (MIT): solo mejora la música. De 105 a 400 MB según la conversión.
+Ejecución 52187721929, con el modelo original en PyTorch, en las mismas dos escenas. Música = batería + bajo + otros, sacados del sonido original; ambiente = el fondo de TIGER menos esa música. TIGER sigue haciendo falta para quitar la voz del fondo.
+
+| Fidelidad | Mucho eco: TIGER | Mucho eco: HTDemucs | Cerca: TIGER | Cerca: HTDemucs |
+|---|---|---|---|---|
+| Música | 1,3 dB | **5,6 dB** | **7,0 dB** | 5,6 dB |
+| Ambiente | 1,7 dB | **3,1 dB** | **4,2 dB** | 2,9 dB |
+| Música que se queda en su pista | -7 dB | -1 dB | -1 dB | -1 dB |
+| Ambiente que se cuela en la música | -21 dB | -9 dB | -20 dB | -9 dB |
+
+Ninguna palabra de la voz principal en ninguna pista. Aplicarlo al fondo ya sin voz, o solo al ambiente de TIGER, sale peor (2,1 a 3,8 dB).
+
+**Velocidad:** 0,8 a 1x en PyTorch, sin GPU. **Sin comprobar:** la versión de 105 MB para el chip de Apple ([jenila-ai](https://huggingface.co/jenila-ai/htdemucs-coreml)) se cierra en el Mac virtual de GitHub, sin causa averiguada; otra conversión (FP32) baja 287 MB. Si se elige, lo primero es que cargue en un Mac de verdad.
+
+## Alternativa sin probar
+
 - Bandit v2 (CC BY-SA 4.0): unos 80 MB por tipo.
