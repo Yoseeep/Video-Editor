@@ -3,7 +3,7 @@ import os, re, subprocess, sys, time, numpy as np, soundfile as sf, soxr, coreml
 from sorter import *
 from faster_whisper import WhisperModel
 folder, path, scene, source = sys.argv[1:]; R = 48000
-masks = packaged(path, ct.ComputeUnit.CPU_AND_GPU)
+masks = packaged(path, ct.ComputeUnit.CPU_ONLY)
 ears = WhisperModel('small', device='cpu', compute_type='int8')
 load = lambda n: sf.read(f'{folder}/{n}.wav')[0]
 db = lambda x: 10 * np.log10(np.mean(x ** 2) + 1e-12)
