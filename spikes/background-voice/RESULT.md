@@ -6,7 +6,9 @@ El fondo era el original menos la voz aislada. Con eco, en él quedaba voz solo 
 
 Una primera versión de `BackgroundCleaner` bajaba esa voz de 10 a 13 dB más. Seguía oyéndose, y en la pista de fondo no debe oírse nada de ella.
 
-Ahora, mientras alguien habla o dura su eco, no sale nada del fondo recibido. En su lugar suena un ruido con el tono y el nivel de la habitación cuando nadie habla. De los golpes secos se dejan pasar los agudos, desde 4 kHz, y se imitan los graves.
+## Sustituirla por ruido de habitación: descartado
+
+Se probó a no dejar salir nada del fondo mientras alguien habla o dura su eco, y poner en su lugar un ruido con el tono y el nivel de la habitación. De los golpes secos pasaban los agudos y se imitaban los graves.
 
 | | Parecido con la voz, antes | Ahora | Golpes más fuertes |
 |---|---|---|---|
@@ -17,4 +19,4 @@ Ahora, mientras alguien habla o dura su eco, no sale nada del fondo recibido. En
 
 El parecido es la parte de la señal que sigue la forma de la voz original. Un reconocedor (faster-whisper `small`, forzado a escribir siempre algo) sacaba palabras de la frase del fondo sin limpiar en dos de las cuatro escenas. Del limpio no saca ninguna en ninguna.
 
-Lo que se pierde: los sonidos suaves y la música que coinciden con la voz se cambian por ruido de habitación. La pista de voz no cambia. La limpieza va a unas 80 veces la velocidad real.
+La voz desaparecía, pero con un vídeo de un bar, donde se habla casi todo el rato, el fondo sonaba «como una radio sin sintonizar» (Jose Manuel, 27 de diciembre). La app vuelve a la primera versión: fondo real, con la voz más baja pero audible. La solución se busca en `docs/superpowers/plans/2026-12-27-mac-tipos-de-sonido.md`.

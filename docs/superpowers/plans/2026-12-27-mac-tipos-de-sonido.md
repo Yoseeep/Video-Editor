@@ -14,7 +14,7 @@
 
 ## Qué pasó y qué cambia
 
-En la versión del 27 de diciembre, mientras alguien habla, la pista de fondo no lleva el sonido grabado: lleva un ruido fabricado. En una habitación tranquila apenas se nota. En un bar, donde se habla casi todo el rato, se oye solo ese ruido, como una radio sin sintonizar. **Ese relleno se quita.**
+En la versión del 27 de diciembre, mientras alguien habla, la pista de fondo no lleva el sonido grabado: lleva un ruido fabricado. En una habitación tranquila apenas se nota. En un bar, donde se habla casi todo el rato, se oye solo ese ruido, como una radio sin sintonizar. **Ese relleno ya se ha quitado** (27 de diciembre): mientras se construye este plan, el fondo es el sonido real con la voz principal más baja, aunque aún se oye.
 
 ```
 │ Voz          │ ▂▅▇▅▂______▂▅▇▅▂______▂▅▇▅▂     tal como suena ahora      │
@@ -158,7 +158,7 @@ Desechable, en un Mac de GitHub. Decide si se sigue.
 
 **Interfaces:** Consumes: `SpectrumSplitter`, `SoundSorter`. Produces: `VoiceSeparator.separate(...) async throws -> [TrackSource]`, los tipos que tienen sonido; `estimatedBytes` cuenta cuatro archivos.
 
-`VoiceRemover` conserva la comparación con la voz de la versión `a3f1532` y solo baja lo que se parece a ella, sin poner nada en su lugar. Se aplica a Gente y, si la tarea 1 lo pide, a las otras.
+`VoiceRemover` conserva la comparación con la voz que ya hace `BackgroundCleaner` y solo baja lo que se parece a ella, sin poner nada en su lugar. Se aplica a Gente y, si la tarea 1 lo pide, a las otras.
 
 - [ ] **Step 1: Pruebas que fallan**
   - `nothingIsMadeUp`: con la voz sonando y un fondo en silencio, la salida nunca supera a la entrada en ningún tramo de 10 ms.
@@ -167,7 +167,7 @@ Desechable, en un Mac de GitHub. Decide si se sigue.
   - `voiceTrackIsTheSameAsBefore`: `voz-1.m4a` igual que con el aislador solo, muestra a muestra.
   - `cancellingLeavesNothing`: con los cuatro archivos.
 - [ ] **Step 2:** `swift test --filter "VoiceRemover|VoiceSeparator"`. Expected: fallan las cinco.
-- [ ] **Step 3: Implementar** y borrar el ruido de relleno con sus pruebas. **Step 4:** Expected: PASS. **Step 5: Commit.**
+- [ ] **Step 3: Implementar.** **Step 4:** Expected: PASS. **Step 5: Commit.**
 
 ---
 

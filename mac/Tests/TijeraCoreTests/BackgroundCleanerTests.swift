@@ -55,29 +55,6 @@ import Testing
         #expect(abs(level(result, 4, 6) - level(air, 4, 6)) < 4)
     }
 
-    @Test func nothingOfTheVoiceIsLeftInTheBackground() {
-        for sound in [noise(0.002), zip(noise(0.002), keys).map(+)] {
-            let result = clean(zip(leak, sound).map(+)), part = Self.rate..<6 * Self.rate
-            // Qué parte de lo que sale sigue la forma de la voz colada: un parecido de 0 es que no queda nada de ella.
-            func product(_ a: [Float], _ b: [Float]) -> Double { part.reduce(0) { $0 + Double(a[$1] * b[$1]) } }
-            let leak = leak, alike = product(result, leak) / product(leak, leak)
-            #expect(abs(alike) < 0.003)
-        }
-    }
-
-    /// Un hueco con otro nivel también delataría cuándo se habla.
-    @Test func theRoomSoundsTheSameWhileSomeoneSpeaks() {
-        let air = noise(0.002), result = clean(zip(leak, air).map(+))
-        for start in stride(from: 1.0, to: 5.9, by: 0.1) { #expect(abs(level(result, start, start + 0.1) - level(air, 0.2, 0.9)) < 2.5) }
-    }
-
-    @Test func eachChannelKeepsItsOwnBackground() {
-        var cleaner = BackgroundCleaner(channels: 2)
-        let silence = [Float](repeating: 0, count: voice.count), dirty = zip(leak, noise(0.002)).map(+)
-        let first = cleaner.process(voice: [voice, silence], background: [dirty, silence]), rest = cleaner.finish()
-        #expect((first[1] + rest[1]).allSatisfy { abs($0) < 1e-5 })
-    }
-
     @Test func soundWithoutVoiceIsUntouchedAndInPlace() {
         let air = zip(noise(0.01), keys).map(+), result = clean(air)
         #expect(result.count == air.count)
