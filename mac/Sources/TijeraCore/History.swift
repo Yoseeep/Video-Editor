@@ -25,6 +25,13 @@ public struct History<State: Equatable> {
         change(&current)
     }
 
+    /// Lo mismo, también en los pasos que se pueden deshacer y rehacer.
+    public mutating func amendAll(_ change: (inout State) -> Void) {
+        change(&current)
+        for index in past.indices { change(&past[index]) }
+        for index in future.indices { change(&future[index]) }
+    }
+
     public mutating func undo() {
         guard let previous = past.popLast() else { return }
         future.append(current)

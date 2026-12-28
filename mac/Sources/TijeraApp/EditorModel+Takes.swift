@@ -31,11 +31,13 @@ extension EditorModel {
     /// Lo que se sigue grabando después del final del tramo, por si la frase es más larga.
     private static let overtime = 5.0
 
-    /// En el fondo no hay voz que corregir.
+    /// En la música y en el ambiente no hay voz que corregir.
     var canRecord: Bool {
         guard markedRange != nil, !isSeparating, missingVoices.isEmpty, let track = currentTrack else { return false }
-        if case .background = track.id { return false }
-        return true
+        return switch track.id {
+        case .original, .voice, .speaker: true
+        case .music, .background, .fineMusic, .fineBackground: false
+        }
     }
 
     /// Sin separar la voz, la toma sustituye todo el sonido del tramo.
@@ -172,7 +174,7 @@ extension EditorModel {
 
     /// Cómo de alto se habla cerca del tramo o, si ahí no se habla, en todo el vídeo.
     private func voiceLevel(around target: (track: TrackSource, range: TimeRange)) -> Float? {
-        let envelope = trackEnvelopes[target.track] ?? envelope
+        let envelope = envelope(of: target.track) ?? envelope
         return envelope?.speechLevel(in: TimeRange(start: target.range.start - 5, end: target.range.end + 5)) ?? envelope?.speechLevel()
     }
 

@@ -25,7 +25,7 @@ private extension TimelineView {
     var lanes: [TimelineNSView.Lane] {
         guard model.showsTracks || model.visibleTracks.contains(where: { !$0.erased.isEmpty || !$0.takes.isEmpty }) else { return [] }
         return model.visibleTracks.map { track in
-            TimelineNSView.Lane(id: track.id, envelope: model.showsTracks ? model.trackEnvelopes[track.id] : model.envelope,
+            TimelineNSView.Lane(id: track.id, envelope: model.showsTracks ? model.envelope(of: track.id) : model.envelope, limits: track.limits,
                                 erased: track.erased, takes: track.takes.map(\.range), volume: track.isMuted ? 0 : track.volume,
                                 isDimmed: track.isMuted && model.solo != track.id || model.solo.map { $0 != track.id } ?? false)
         }
@@ -50,6 +50,8 @@ final class TimelineNSView: NSView {
     struct Lane: Equatable {
         let id: TrackSource
         var envelope: LevelEnvelope?
+        /// Los ratos en los que suena, si es la pista de una persona.
+        var limits: [TimeRange]?
         var erased: [TimeRange] = []
         var takes: [TimeRange] = []
         var volume = 1.0
@@ -185,7 +187,14 @@ final class TimelineNSView: NSView {
                 NSColor.controlAccentColor.withAlphaComponent(0.08).setFill()
                 area.fill(using: .sourceOver)
             }
+            NSGraphicsContext.saveGraphicsState()
+            if let limits = lane.limits {
+                let shown = NSBezierPath()
+                for range in limits { shown.appendRect(NSRect(x: geometry.x(for: range.start), y: area.minY, width: geometry.x(for: range.end) - geometry.x(for: range.start), height: area.height)) }
+                shown.addClip()
+            }
             drawWave(lane.envelope, in: area, volume: lane.volume, color: lane.isDimmed ? .quaternaryLabelColor : .secondaryLabelColor)
+            NSGraphicsContext.restoreGraphicsState()
             for range in lane.erased { drawPatch(range, L("timeline.erased"), .systemGray, in: area) }
             for range in lane.takes { drawPatch(range, L("timeline.take"), .systemPurple, in: area) }
             if index > 0 {
@@ -375,6 +384,8 @@ final class TimelineNSView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        // Si no caben todas las pistas, en vertical se recorren.
+        if lanes.count > 3, abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) { return super.scrollWheel(with: event) }
         let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
         setGeometry(geometry.scrolled(by: -delta))
     }

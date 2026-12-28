@@ -87,7 +87,7 @@ Se arrastra un vídeo o se elige. La app analiza el audio y muestra la forma de 
 
 ### Pistas de sonido
 - Si el archivo ya trae varias pistas de audio, por ejemplo micrófono y sistema, cada una aparece por separado.
-- «Separar voz y fondo» crea dos pistas: la voz principal y todo lo demás. Se puede volver al sonido original en cualquier momento.
+- «Separar» crea tres pistas: la voz principal, la música, si la hay, y el ambiente. Se puede volver al sonido original en cualquier momento.
 - En cada pista se puede cambiar el volumen, silenciarla, escucharla sola, eliminarla o borrar un tramo.
 - **Borrar en una pista** deja ese tramo en silencio solo en esa pista; el vídeo dura lo mismo. **Cortar** quita el tramo entero, con imagen y sonido. Son dos acciones con nombre y color distintos.
 - El vídeo está siempre visible y sincronizado mientras se edita el sonido. **[pedido]** Los cambios se oyen al reproducir, sin tener que exportar.
@@ -140,7 +140,7 @@ Límite: la imagen no cambia. Si se ve la boca de quien habla, puede notarse. El
 - Todo se puede deshacer y rehacer.
 
 ### Separación de voz y fondo
-- Se hace en el dispositivo. El fondo es lo que queda al restar la voz al sonido original.
+- Se hace en el dispositivo. La música y el ambiente son el sonido original repartido por tipos con TIGER-DnR; en ninguna de las dos debe oírse la voz principal. **[pedido]**
 - **En Mac**, el primer candidato es el [aislador de voz que ya trae macOS](https://developer.apple.com/documentation/audiotoolbox/kaudiounitsubtype_ausoundisolation), porque no añade descargas ni peso.
 - **En la web**, y en Mac si el de Apple no da buen resultado, el candidato es [Inworld Voice Isolator](https://rits.shanghai.nyu.edu/ai/inworld-open-sources-a-48-khz-voice-isolator-in-two-checkpoints/), de licencia Apache 2.0. Según sus autores, no elimina bien una voz de fondo de volumen parecido a la principal. Por su número de parámetros ocuparía entre 64 y 256 MB; es un cálculo, no una medida.
 - Alternativa más ligera para la web: [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), que reduce ruido.

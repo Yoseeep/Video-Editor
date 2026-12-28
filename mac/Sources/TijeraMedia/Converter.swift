@@ -1,5 +1,4 @@
 import AVFoundation
-import CryptoKit
 import Foundation
 import Synchronization
 
@@ -18,7 +17,7 @@ public struct Converter: Sendable {
     /// El conversor ya descargado, si existe y no está alterado.
     public static func installed(in folder: URL) -> Converter? {
         let binary = folder.appending(path: "ffmpeg")
-        return isGenuine(binary) ? Converter(binary: binary) : nil
+        return Download.isGenuine(binary, sha256: sha256) ? Converter(binary: binary) : nil
     }
 
     public static func install(into folder: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> Converter {
@@ -27,17 +26,8 @@ public struct Converter: Sendable {
 
     static func install(into folder: URL, from url: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> Converter {
         if let ready = installed(in: folder) { return ready }
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.finishTasksAndInvalidate() }
-        let downloaded: URL
-        do {
-            downloaded = try await session.download(from: url, delegate: DownloadProgress(report: progress)).0
-        } catch {
-            try Task.checkCancellation()
-            throw MediaError.downloadFailed
-        }
+        let downloaded = try await Download.file(from: url, sha256: sha256, progress: progress)
         defer { try? FileManager.default.removeItem(at: downloaded) }
-        guard isGenuine(downloaded) else { throw MediaError.downloadFailed }
         let binary = folder.appending(path: "ffmpeg")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -81,11 +71,6 @@ public struct Converter: Sendable {
             lastError = result.errors
         }
         throw MediaError.conversionFailed(Self.summary(of: lastError.isEmpty ? info : lastError))
-    }
-
-    private static func isGenuine(_ file: URL) -> Bool {
-        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() == sha256
     }
 
     private static func duration(in info: String) -> Double? {
@@ -143,14 +128,4 @@ public struct Converter: Sendable {
         try Task.checkCancellation()
         return (status, collected.withLock { String(decoding: $0, as: UTF8.self) })
     }
-}
-
-private final class DownloadProgress: NSObject, URLSessionDownloadDelegate, Sendable {
-    let report: @Sendable (Double) -> Void
-    init(report: @escaping @Sendable (Double) -> Void) { self.report = report }
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytes: Int64,
-                    totalBytesWritten written: Int64, totalBytesExpectedToWrite total: Int64) {
-        if total > 0 { report(Double(written) / Double(total)) }
-    }
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
 }

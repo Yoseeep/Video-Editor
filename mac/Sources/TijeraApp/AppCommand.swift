@@ -9,7 +9,7 @@ struct KeyStroke: Hashable {
 
 /// Todas las acciones con atajo. Botones, menús, barra inferior y panel de atajos salen de aquí.
 enum AppCommand: String, CaseIterable, Identifiable {
-    case playPause, toggleOriginal, previous, next, cut, keep, cutAll, previewJoin, markStart, markEnd, markRange, deselect, toggleCaptions, showCaptions, splitCaption, mergeCaption, deleteCaption, separate, nextTrack, soloTrack, muteTrack, eraseInTrack, removeTrack, record, removeTake, undo, redo, export, showShortcuts
+    case playPause, toggleOriginal, previous, next, cut, keep, cutAll, previewJoin, markStart, markEnd, markRange, deselect, toggleCaptions, showCaptions, splitCaption, mergeCaption, deleteCaption, separate, improveMusic, divideVoice, nextTrack, soloTrack, muteTrack, eraseInTrack, removeTrack, record, removeTake, undo, redo, export, showShortcuts
 
     var id: Self { self }
     var title: String { L("command.\(rawValue)") }
@@ -37,6 +37,8 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .mergeCaption: KeyStroke(character: "j", command: true)
         case .deleteCaption: KeyStroke(character: "\u{8}", command: true, shift: true)
         case .separate: KeyStroke(character: "v")
+        case .improveMusic: KeyStroke(character: "v", shift: true)
+        case .divideVoice: KeyStroke(character: "p")
         case .nextTrack: KeyStroke(character: "t")
         case .soloTrack: KeyStroke(character: "a")
         case .muteTrack: KeyStroke(character: "x")

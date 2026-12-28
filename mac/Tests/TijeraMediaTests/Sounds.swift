@@ -5,11 +5,11 @@ import Foundation
 enum Sounds {
     static let rate = 48_000.0
 
-    static func say(_ text: String) throws -> [Float] {
+    static func say(_ text: String, voice: String = "Mónica") throws -> [Float] {
         let file = try FixtureMaker.folder().appending(path: "voz.wav")
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/say")
-        process.arguments = ["-v", "Mónica", "-o", file.path, "--data-format=LEF32@48000", text]
+        process.arguments = ["-v", voice, "-o", file.path, "--data-format=LEF32@48000", text]
         try process.run()
         process.waitUntilExit()
         return try read(file)[0]

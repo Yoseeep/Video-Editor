@@ -1,0 +1,38 @@
+name: Modelo de música
+# Prepara el modelo que «Mejorar la música» descarga cuando alguien lo pide.
+# Para publicar otra versión, cambiar MODEL y actualizar la URL, el tamaño y el SHA-256 en MusicImprover.swift.
+on:
+  push:
+    paths: ['.github/workflows/music-model.yml', 'mac/scripts/models/musica.py']
+permissions:
+  contents: write
+env:
+  MODEL: music-1
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    continue-on-error: ${{ contains(github.event.head_commit.message, '[rojo]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Convertir y comparar con el original
+        run: |
+          pip install -q torch==2.7.0 torchaudio==2.7.0 coremltools==9.0 'numpy<2.4' soundfile soxr demucs==4.0.1
+          curl -fsSL -o escena.ogg https://raw.githubusercontent.com/librosa/data/main/audio/Kevin_MacLeod_-_Vibe_Ace.hq.ogg
+          TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 python mac/scripts/models/musica.py escena.ogg out
+      - name: Compilar y comprimir
+        run: |
+          mkdir publicar && xcrun coremlcompiler compile out/musica.mlpackage publicar
+          ditto -c -k --keepParent publicar/musica.mlmodelc publicar/musica.zip && rm -r publicar/musica.mlmodelc
+          curl -fsSL -o publicar/LICENSE-HTDemucs.txt https://raw.githubusercontent.com/facebookresearch/demucs/v4.0.1/LICENSE
+          cd publicar && shasum -a 256 * | tee SHA256SUMS && ls -l
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view $MODEL --repo $GITHUB_REPOSITORY >/dev/null 2>&1 && { echo "$MODEL ya existe"; exit 0; }
+          gh release create $MODEL publicar/* --repo $GITHUB_REPOSITORY --target $GITHUB_SHA --prerelease \
+            --title "Modelo de música 1" \
+            --notes "Componente que Tijera descarga solo si se pide «Mejorar la música». Es HTDemucs, de Alexandre Défossez y Meta (licencia MIT), con el centro de la red pasado a Core ML en 16 bits por el flujo music-model.yml. No es la app."

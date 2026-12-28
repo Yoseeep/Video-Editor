@@ -67,11 +67,38 @@ private func take(_ a: Double, _ b: Double, length: Double? = nil) -> Take { Tak
 
     @Test func joinForgetsVoiceAndBackground() {
         var edit = split
-        #expect(edit.files == ["voz-2.m4a", "fondo-limpio-2.m4a"])
+        edit.setMusic(true, in: 2)
+        #expect(edit.files == ["voz-2.m4a", "musica-2.m4a", "ambiente-2.m4a"])
         edit.update(.voice(2)) { $0.add(take(1, 2)) }
         #expect(edit.files.contains("toma-1.m4a"))
         edit.join(2)
         #expect(edit == AudioEdit(originals: [2]) && edit.files.isEmpty)
+    }
+
+    @Test func musicStartsLikeTheRestOfTheBackground() {
+        var edit = split
+        edit.update(.voice(2)) { $0.volume = 0.5 }
+        edit.update(.background(2)) { $0.isMuted = true; $0.erase(r(3, 4)) }
+        edit.setMusic(true, in: 2)
+        #expect(edit.tracks.map(\.id) == [.voice(2), .music(2), .background(2)])
+        #expect(edit[.music(2)]?.isMuted == true && edit[.music(2)]?.erased == [r(3, 4)] && edit[.music(2)]?.volume == 1)
+        // Pedirlo otra vez, o sin haber separado, no cambia nada.
+        let once = edit
+        edit.setMusic(true, in: 2); edit.setMusic(true, in: 7)
+        #expect(edit == once)
+        edit.setMusic(false, in: 2)
+        #expect(edit.tracks.map(\.id) == [.voice(2), .background(2)])
+    }
+
+    @Test func originalNeedsEveryTrackToBeTheSame() {
+        var edit = split
+        edit.setMusic(true, in: 2)
+        #expect(edit.audible().map(\.id) == [.original(2)])
+        edit.update(.music(2)) { $0.isMuted = true }
+        #expect(edit.audible().map(\.id) == [.voice(2), .background(2)])
+        #expect(edit.audible(solo: .music(2)).map(\.id) == [.music(2)])
+        edit.update(.music(2)) { $0.isMuted = false; $0.isRemoved = true }
+        #expect(edit.audible().map(\.id) == [.voice(2), .background(2)])
     }
 
     @Test func newTakeReplacesTheOneItCovers() {
@@ -126,5 +153,46 @@ private func take(_ a: Double, _ b: Double, length: Double? = nil) -> Take { Tak
         var edit = split
         edit.update(.voice(2)) { $0.add(take(1, 2)); $0.erase(r(3, 4)); $0.volume = 1.5 }
         #expect(try JSONDecoder().decode(AudioEdit.self, from: JSONEncoder().encode(edit)) == edit)
+    }
+
+    /// La música mejorada va en archivos aparte: así se puede volver a la de antes.
+    @Test func fineMusicTakesThePlaceOfTheOther() {
+        var edit = AudioEdit(originals: [1, 3])
+        edit.split(1)
+        edit.setMusic(true, in: 1)
+        edit.update(.music(1)) { $0.isMuted = true }
+        edit.update(.background(1)) { $0.volume = 0.5 }
+        let before = edit
+        edit.setFineMusic(true, in: 1)
+        #expect(edit.tracks.map(\.id) == [.voice(1), .fineMusic(1), .fineBackground(1), .original(3)])
+        #expect(edit[.fineMusic(1)]?.isMuted == true && edit[.fineBackground(1)]?.volume == 0.5)
+        // Los de antes se conservan, para volver a ellos sin repetir el trabajo.
+        #expect(edit.files == ["voz-1.m4a", "musica-1.m4a", "ambiente-1.m4a", "musica-fina-1.m4a", "ambiente-fino-1.m4a"])
+        #expect(edit.hasFineMusic(1) && !edit.hasFineMusic(3) && !before.hasFineMusic(1))
+        edit.setFineMusic(false, in: 1)
+        #expect(edit == before)
+    }
+
+    /// El reparto rápido puede no ver una música que llega con mucho eco.
+    @Test func fineMusicAppearsWhereThereWasNone() {
+        var edit = AudioEdit(originals: [1])
+        edit.setFineMusic(true, in: 1)
+        #expect(edit == AudioEdit(originals: [1]))
+        edit.split(1)
+        edit.update(.background(1)) { $0.erase(TimeRange(start: 1, end: 2)) }
+        edit.setFineMusic(true, in: 1)
+        #expect(edit.tracks.map(\.id) == [.voice(1), .fineMusic(1), .fineBackground(1)])
+        #expect(edit[.fineMusic(1)]?.erased == [TimeRange(start: 1, end: 2)])
+        edit.join(1)
+        #expect(edit == AudioEdit(originals: [1]))
+    }
+
+    @Test func untouchedFineTracksSoundLikeTheOriginal() {
+        var edit = AudioEdit(originals: [1])
+        edit.split(1)
+        edit.setFineMusic(true, in: 1)
+        #expect(edit.audible().map(\.id) == [.original(1)])
+        edit.update(.fineMusic(1)) { $0.isMuted = true }
+        #expect(edit.audible().map(\.id) == [.voice(1), .fineBackground(1)])
     }
 }

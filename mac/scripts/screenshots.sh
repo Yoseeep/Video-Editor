@@ -154,7 +154,7 @@ SWIFT
   noisy="$RUNNER_TEMP/voz/Pistas $language.mov"; cp "$spoken" "$noisy"
   open -a "$app" "$noisy"; ready
   key 'keystroke "v"'; shot "$language-12-separar" 1; key 'key code 36'
-  for try in $(seq 1 20); do sleep 2; control mirar AXButton "$solo" >/dev/null 2>&1 && break; done
+  for try in $(seq 1 60); do sleep 2; control mirar AXButton "$solo" >/dev/null 2>&1 && break; done
   shot "$language-13-pistas" 1
   key 'keystroke "t"'; key 'keystroke "i"'; key 'key code 51'; key 'keystroke "a"'; shot "$language-14-borrado" 1
   # Regrabar. Los Mac de GitHub pueden no tener micrófono: entonces se ve el aviso.
@@ -168,6 +168,12 @@ SWIFT
   key 'tell process "Tijera" to set size of window 1 to {1280, 860}'
   key 'key code 53'
   control mirar AXButton "$solo" >/dev/null || { echo "No se ha separado la voz"; failed=1; }
+  # Dividir por persona, con la descarga de verdad. Aquí habla una sola: tiene que decirlo y no cambiar nada.
+  key 'keystroke "p"'; shot "$language-20-dividir" 1; key 'key code 36'; sleep 20; shot "$language-21-una-persona"
+  ls -d ~/Library/Application\ Support/$id/Modelos/Personas || { echo "No se han descargado los modelos de personas"; failed=1; }
+  # Mejorar la música, también con su descarga. Aquí no hay: tiene que decirlo.
+  key 'key code 53'; key 'keystroke "V" using shift down'; shot "$language-22-mejorar" 1; key 'key code 36'; sleep 45; shot "$language-23-sin-musica"
+  ls -d ~/Library/Application\ Support/$id/Modelos/musica.mlmodelc || { echo "No se ha descargado el modelo de música"; failed=1; }
   ls -l ~/Library/Application\ Support/$id/Trabajos/*/*.m4a || { echo "No están los archivos de la voz"; failed=1; }
   key 'key code 53'; quit
 
