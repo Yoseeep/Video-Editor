@@ -41,6 +41,19 @@ Ninguna palabra de la voz principal en ninguna pista. Aplicarlo al fondo ya sin 
 
 **Velocidad:** 0,8 a 1x en PyTorch, sin GPU. **Sin comprobar:** la versión de 105 MB para el chip de Apple ([jenila-ai](https://huggingface.co/jenila-ai/htdemucs-coreml)) se cierra en el Mac virtual de GitHub, sin causa averiguada; otra conversión (FP32) baja 287 MB. Si se elige, lo primero es que cargue en un Mac de verdad.
 
+## Conversiones definitivas (28 de diciembre)
+
+Con esto quedan anticuadas las cinco piezas de TIGER y la duda sobre HTDemucs. Ejecuciones 52193338111, 52194331583 y 52194853259.
+
+**TIGER** (`sorter.py`, `convert.py`): reescrito con convoluciones anchas de dos dimensiones, -129 dB frente al original. Son tres piezas: entrada (32 bits), vuelta (16 bits, se pasa 8 veces) y salida (16 bits), 5 MB en total. El error de los 16 bits en lo que suena queda entre -51 y -62 dB, inaudible. Tarda unos 12 a 15 s por cada tramo de 12 s en el Mac virtual sin GPU, que avanza 8 s; la primera versión tardaba más del doble.
+
+**HTDemucs** (`demix.py`): conversión propia del centro de la red, -121 dB frente al original. Carga sin cerrarse en CPU, GPU y todas las unidades.
+
+| | Peso | Diferencia con el original | Tiempo por tramo de 7,8 s, sin GPU |
+|---|---|---|---|
+| 16 bits | 89 MB | -34 dB | 1,0 s |
+| Pesos en 8 bits y cálculo en 16 | 45 MB | -23 dB | 0,85 s |
+
 ## Alternativa sin probar
 
 - Bandit v2 (CC BY-SA 4.0): unos 80 MB por tipo.

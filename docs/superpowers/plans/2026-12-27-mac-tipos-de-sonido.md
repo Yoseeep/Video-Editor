@@ -12,6 +12,16 @@
 
 **Fuera de este plan:** la versión web, separar a dos personas que hablan justo a la vez, una pista por cada murmullo, poner el nombre de quien habla en los subtítulos.
 
+## Lo elegido tras la prueba (28 de diciembre de 2026)
+
+Jose Manuel oyó la prueba y eligió «TIGER, y HTDemucs si lo quieres». **Donde este plan diga otra cosa, manda este apartado.** Las medidas están en `spikes/sound-types/RESULT.md`.
+
+- Las pistas son **Voz, Música y Ambiente**. No hay «Gente» ni «Ruidos»: el modelo no distingue los murmullos de los demás ruidos.
+- Música y Ambiente son el sonido **original** repartido con TIGER, no lo que queda al restar la voz. La parte que TIGER da a la voz principal se descarta, porque ya está en su pista. Por eso las tres no suman el original; sin tocar ninguna, suena el original.
+- El modelo ocupa 5 MB dentro de la app. Son tres archivos por vídeo como mucho, unos 4 MB por minuto.
+- **«Mejorar la música»** descarga HTDemucs solo si se pulsa, se puede deshacer y se puede borrar. «Desinstalar Tijera…» también lo borra.
+- La fidelidad mínima que pedía la tarea 1 no se alcanza cuando la música llega con mucho eco. Jose Manuel lo oyó y lo aceptó.
+
 ## Qué pasó y qué cambia
 
 En la versión del 27 de diciembre, mientras alguien habla, la pista de fondo no lleva el sonido grabado: lleva un ruido fabricado. En una habitación tranquila apenas se nota. En un bar, donde se habla casi todo el rato, se oye solo ese ruido, como una radio sin sintonizar. **Ese relleno ya se ha quitado** (27 de diciembre): mientras se construye este plan, el fondo es el sonido real con la voz principal más baja, aunque aún se oye.

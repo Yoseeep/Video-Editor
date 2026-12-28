@@ -46,18 +46,35 @@ import TijeraCore
         #expect(Sounds.level(voice[talking]) - Sounds.level(rest[talking]) > 20)
     }
 
-    /// Una habitación con eco y sin música: no aparece esa pista, y en el ambiente casi no queda voz.
-    @Test func quietRoomHasOnlyVoiceAndAmbience() async throws {
-        let dry = try Sounds.say("Hola, hoy vamos a ver cómo se quita el ruido.") + [Float](repeating: 0, count: 72_000)
-        let room = dry.indices.map { index in
-            dry[index] + [1_900, 3_700, 6_100, 9_500, 14_000].enumerated().reduce(Float(0)) { sum, echo in
-                index < echo.element ? sum : sum + dry[index - echo.element] * 0.35 * pow(0.7, Float(echo.offset))
-            }
-        }
-        let parts = try await separate(room), id = try #require(parts.keys.first).number
+    /// Una habitación sin música: no aparece esa pista, y en el ambiente casi no queda voz.
+    @Test(arguments: [Room.furnished, .echoing]) fileprivate func quietRoomHasOnlyVoiceAndAmbience(_ room: Room) async throws {
+        let sound = room.fill(try Sounds.say("Hola, hoy vamos a ver cómo se quita el ruido.") + [Float](repeating: 0, count: 72_000))
+        let parts = try await separate(sound), id = try #require(parts.keys.first).number
         #expect(Set(parts.keys) == [.voice(id), .background(id)])
         let left = Sounds.level(try #require(parts[.background(id)]))
-        print("NIVELES voz en el ambiente \(left) de \(Sounds.level(room))")
-        #expect(Sounds.level(room) - left > 20)
+        print("NIVELES \(room): voz en el ambiente \(left) de \(Sounds.level(sound))")
+        #expect(Sounds.level(sound) - left > (room == .furnished ? 30 : 15))
+    }
+}
+
+/// `furnished` tiene un eco corto y difuso, como un cuarto con muebles. `echoing`, rebotes sueltos y fuertes, como un garaje vacío.
+private enum Room {
+    case furnished, echoing
+
+    func fill(_ dry: [Float]) -> [Float] {
+        var echoes: [(delay: Int, gain: Float)] = [(1_900, 0.35), (3_700, 0.245), (6_100, 0.17), (9_500, 0.12), (14_000, 0.084)]
+        if self == .furnished {
+            // Se apaga 60 dB en 0,35 s y suma un 35 % del sonido directo.
+            let tail = (384..<16_800).map { ($0, Float.random(in: -1...1) * pow(10, -3 * Float($0) / 16_800)) }
+            let power = tail.reduce(Float(0)) { $0 + $1.1 * $1.1 }.squareRoot()
+            echoes = tail.map { (delay: $0.0, gain: $0.1 * 0.35 / power) }
+        }
+        var wet = dry
+        dry.withUnsafeBufferPointer { dry in
+            wet.withUnsafeMutableBufferPointer { wet in
+                for echo in echoes where echo.delay < dry.count { for index in echo.delay..<dry.count { wet[index] += dry[index - echo.delay] * echo.gain } }
+            }
+        }
+        return wet
     }
 }

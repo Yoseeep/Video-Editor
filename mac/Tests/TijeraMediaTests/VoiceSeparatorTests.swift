@@ -55,7 +55,9 @@ import TijeraCore
             #expect(abs(lag(scene.clean, voice[channel], from: 24_000)) <= 1)
             #expect(abs(lag(scene.clean, voice[channel], from: scene.pause.upperBound + 24_000)) <= 1)
         }
-        #expect(abs(background.count - scene.clean.count) <= 2 && abs(lag(scene.mixed[0], background, from: scene.pause.lowerBound)) <= 1)
+        let missing = scene.clean.count - background.count, shift = lag(scene.mixed[0], background, from: scene.pause.lowerBound)
+        #expect(abs(missing) <= 2)
+        #expect(abs(shift) <= 1)
         #expect(abs(Sounds.level(background[scene.pause]) - Sounds.level(scene.mixed[0][scene.pause])) < 1.5)
     }
 
