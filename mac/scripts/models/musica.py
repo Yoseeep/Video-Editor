@@ -4,7 +4,7 @@
 
 Solo convierte el centro de la red; la transformada y la normalización las hace la app (MusicExtractor).
 Entran el espectro [1, 4, 2048, 336] y la onda [1, 2, 343980]; salen iguales, con la suma de batería, bajo y otros.
-Termina con error si el resultado no coincide con la red original, para que no se publique.
+Termina con error si el resultado no suena igual que la red original, para que no se publique.
 """
 import math
 import os
@@ -16,8 +16,8 @@ import coremltools as ct
 import numpy as np
 
 SAMPLES, RATE = 343_980, 44_100
-# Error máximo frente a la red original, en dB. A 16 bits, muy por debajo de lo que se oye.
-LIMIT = -40
+# Cuánto puede apartarse lo que se oye de lo que da la red original, en dB. En 16 bits son unos -52.
+LIMIT = -45
 
 
 def difference(got, want):
@@ -101,35 +101,28 @@ def convert(sound, out):
 
         error = error_of(y, yt)
         print(f'El centro de la red, frente a la original: {error:.0f} dB', flush=True)
-        if not error < 2 * LIMIT:
+        if not error < -90:
             sys.exit('No coincide con la red original')
         np.savez('entrada.npz', x=x.numpy(), xt=xt.numpy())
         traced = torch.jit.trace(net, (x, xt), check_trace=False)
 
+    model = ct.convert(
+        traced,
+        inputs=[ct.TensorType('x', shape=x.shape, dtype=np.float32), ct.TensorType('xt', shape=xt.shape, dtype=np.float32)],
+        outputs=[ct.TensorType('spec', dtype=np.float32), ct.TensorType('wave', dtype=np.float32)],
+        minimum_deployment_target=ct.target.macOS15, compute_precision=ct.precision.FLOAT16, skip_model_load=True)
     os.makedirs(out, exist_ok=True)
-    heavy = {'conv', 'conv_transpose', 'linear', 'matmul'}
-    variants = {
-        'todo16': ct.precision.FLOAT16,
-        'pesos16': ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type in heavy),
-        'sin-norma': ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type not in {'softmax', 'reduce_mean', 'reduce_sum', 'reduce_sum_square', 'layer_norm', 'instance_norm', 'batch_norm', 'real_div', 'sqrt', 'rsqrt', 'square'}),
-        'conv16': ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type in {'conv', 'conv_transpose'}),
-        'lineal16': ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type in {'linear', 'matmul'}),
-    }
-    for name, precision in variants.items():
-        model = ct.convert(
-            traced,
-            inputs=[ct.TensorType('x', shape=x.shape, dtype=np.float32), ct.TensorType('xt', shape=xt.shape, dtype=np.float32)],
-            outputs=[ct.TensorType('spec', dtype=np.float32), ct.TensorType('wave', dtype=np.float32)],
-            minimum_deployment_target=ct.target.macOS15, compute_precision=precision, skip_model_load=True)
-        path = f'{out}/{name}.mlpackage'
-        model.save(path)
-        size = sum(os.path.getsize(os.path.join(d, f)) for d, _, files in os.walk(path) for f in files) / 1e6
-        for unit in ('CPU_ONLY', 'ALL'):
-            if subprocess.run([sys.executable, __file__, 'predecir', path, unit]).returncode:
-                print('MEDIDA', name, unit, 'se cierra', flush=True); continue
-            got = {key: torch.from_numpy(value) for key, value in np.load('salida.npz').items()}
-            print('MEDIDA', name, unit, f"{size:.0f} MB, espectro {difference(got['spec'].numpy(), y.numpy()):.0f} dB, lo que se oye {error_of(got['spec'], got['wave']):.0f} dB", flush=True)
-    sys.exit('Solo es una medida')
+    path = f'{out}/musica.mlpackage'
+    model.save(path)
+    for unit in ('CPU_ONLY', 'CPU_AND_GPU', 'ALL'):
+        if subprocess.run([sys.executable, __file__, 'predecir', path, unit]).returncode:
+            sys.exit(f'Core ML se cierra con {unit}')
+        got = np.load('salida.npz')
+        error = error_of(torch.from_numpy(got['spec']), torch.from_numpy(got['wave']))
+        print(f'{unit}: lo que se oye, frente a la red original, {error:.0f} dB', flush=True)
+        # Al revés, un error que no sea un número pasaría.
+        if not error < LIMIT:
+            sys.exit('Suena distinto que la red original')
 
 
 if __name__ == '__main__':
