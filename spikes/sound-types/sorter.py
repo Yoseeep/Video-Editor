@@ -1,5 +1,5 @@
 # Lo que comparten la conversión y las medidas: la red, sin la transformada, y cómo se le da el sonido.
-import sys, numpy as np, torch, torch.nn as nn, torch.nn.functional as F
+import copy, sys, numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 sys.path.insert(0, 'TIGER')
 SR, WIN, HOP, LENGTH, FRAMES = 44100, 2048, 512, 529200, 1034
 KINDS = ['gente', 'musica', 'ruidos']
@@ -36,23 +36,55 @@ class Front(nn.Module):
         at, bands = 0, []
         for norm, w in zip(self.BN, self.widths): bands.append(norm(spec[:, :, at:at + w].reshape(1, 2 * w, FRAMES))); at += w
         return torch.stack(bands, 2)
-# El bloque que se repite 8 veces con los mismos pesos: basta con convertirlo una. Va en dos mitades porque entero se convierte mal.
-class Across(nn.Module):
-    """Mira cada instante a lo largo de las 57 bandas."""
-    def __init__(self, net): super().__init__(); self.path = net.separator.freq_path
+# El bloque que se repite 8 veces con los mismos pesos: basta con convertirlo una.
+# El original da cada banda o cada instante como un caso aparte de una convolución de una dimensión, y eso en Core ML es muy lento.
+# Aquí van todos juntos en una convolución de dos, con los mismos pesos: [1, canales, casos, largo].
+class Wide(nn.Module):
+    def __init__(self, conv):
+        super().__init__(); self.weight, self.bias = nn.Parameter(conv.weight.data.unsqueeze(2)), None if conv.bias is None else nn.Parameter(conv.bias.data)
+        self.how = dict(stride=(1, conv.stride[0]), padding=(0, conv.padding[0]), dilation=(1, conv.dilation[0]), groups=conv.groups)
+    def forward(self, x): return F.conv2d(x, self.weight, self.bias, **self.how)
+class Level(nn.Module):   # GroupNorm(1): cada caso por su cuenta
+    def __init__(self, norm): super().__init__(); self.weight, self.bias, self.eps = nn.Parameter(norm.weight.data[None, :, None, None]), nn.Parameter(norm.bias.data[None, :, None, None]), norm.eps
     def forward(self, x):
-        y = self.path[0](x.permute(0, 3, 1, 2).reshape(FRAMES, 132, 57)).reshape(1, FRAMES, 132, 57).permute(0, 2, 1, 3)
-        return self.path[2](self.path[1](y)).permute(0, 1, 3, 2) + x
-class Along(nn.Module):
-    """Mira cada banda a lo largo del tiempo."""
-    def __init__(self, net): super().__init__(); self.path = net.separator.frame_path
-    def forward(self, z):
-        y = self.path[0](z.permute(0, 2, 1, 3).reshape(57, 132, FRAMES)).reshape(1, 57, 132, FRAMES).permute(0, 2, 1, 3)
-        return self.path[2](self.path[1](y)) + z
-class Join(nn.Module):
-    """Prepara la vuelta siguiente."""
-    def __init__(self, net): super().__init__(); self.join = net.separator.concat_block
-    def forward(self, y, start): return self.join(start + y)
+        x = x - x.mean((1, 3), keepdim=True)
+        return x * torch.rsqrt((x * x).mean((1, 3), keepdim=True) + self.eps) * self.weight + self.bias
+def widen(module):
+    for name, child in module.named_children():
+        if isinstance(child, nn.Conv1d): setattr(module, name, Wide(child))
+        elif isinstance(child, nn.GroupNorm): setattr(module, name, Level(child))
+        elif isinstance(child, nn.Dropout): setattr(module, name, nn.Identity())
+        else: widen(child)
+    return module
+class Pyramid(nn.Module):
+    """UConvBlock, con los casos juntos."""
+    def __init__(self, block): super().__init__(); self.b = widen(copy.deepcopy(block))
+    def join(self, m, near, far):
+        n = near.shape[-1]
+        return m.local_embedding(near) * stretch(torch.sigmoid(m.global_act(far)), n, 'nearest') + stretch(m.global_embedding(far), n, 'nearest')
+    def forward(self, x):
+        b = self.b; levels = [b.spp_dw[0](b.proj_1x1(x))]
+        for k in range(1, b.depth): levels.append(b.spp_dw[k](levels[-1]))
+        whole = b.globalatt(sum(pool(v, levels[-1].shape[-1]) for v in levels))
+        fused = [self.join(m, v, whole) for m, v in zip(b.loc_glo_fus, levels)]
+        y = fused[b.depth - 3]
+        for i in range(b.depth - 2, -1, -1): y = self.join(b.last_layer[i], fused[i], y)
+        return b.res_conv(y) + x
+class Step(nn.Module):
+    """Una vuelta: mira cada instante a lo largo de las 57 bandas y luego cada banda a lo largo del tiempo."""
+    def __init__(self, net):
+        super().__init__(); r = net.separator; self.freq, self.time, self.join = Pyramid(r.freq_path[0]), Pyramid(r.frame_path[0]), r.concat_block
+        self.f1, self.f2, self.t1, self.t2 = r.freq_path[1], r.freq_path[2], r.frame_path[1], r.frame_path[2]
+    def across(self, x): return self.f2(self.f1(self.freq(x.permute(0, 1, 3, 2)))).permute(0, 1, 3, 2) + x
+    def along(self, z): return self.t2(self.t1(self.time(z))) + z
+    def forward(self, x, start): return self.along(self.across(self.join(x + start)))
+class First(nn.Module):
+    """Espectro a la primera vuelta ya dada, y lo que se suma en todas."""
+    def __init__(self, net): super().__init__(); self.front, self.step = Front(net), Step(net)
+    def forward(self, spec): a = self.front(spec); return self.step.along(self.step.across(a)), a
+class Half(nn.Module):
+    def __init__(self, step, which): super().__init__(); self.step, self.which = step, which
+    def forward(self, x): return getattr(self.step, self.which)(x)
 class Back(nn.Module):
     """Bandas a la máscara compleja de cada tipo [3, 2, 1025, 1034], en el orden de KINDS."""
     def __init__(self, net): super().__init__(); self.mask, self.widths, self.n = net.mask, [int(w) for w in net.band_width], net.num_output
@@ -63,19 +95,6 @@ class Back(nn.Module):
             re = m[0] - ((total[0] - 1) / self.n).unsqueeze(0); im = m[1] - (total[1] / self.n).unsqueeze(0)
             parts.append(torch.stack([torch.stack([re[k], im[k]]) for k in (2, 0, 1)]))
         return torch.cat(parts, 2)
-def pieces(whole):
-    return {kind: (Front(net).eval(), Across(net).eval(), Along(net).eval(), Join(net).eval(), Back(net).eval()) for kind, net in (('gente', whole.dialog), ('musica', whole.music), ('ruidos', whole.effect))}
-def chain(front, across, along, join, back, spec):
-    x = start = front(spec)
-    for _ in range(8): y = along(across(x)); x = join(y, start)
-    return back(y)
-def packaged(folder, unit):
-    """Los modelos de Core ML, encadenados como en la app. Da [3 redes, 3 tipos, 2, 1025, 1034]."""
-    import coremltools as ct
-    nets = [[ct.models.MLModel(f'{folder}/{kind}-{part}.mlpackage', compute_units=unit) for part in ('front', 'across', 'along', 'join', 'back')] for kind in KINDS]
-    def run(f, a, b, j, e, spec):
-        return chain(lambda s: f.predict({'mix': s})['x'], lambda x: a.predict({'x': x})['z'], lambda z: b.predict({'z': z})['y'], lambda y, s: j.predict({'y': y, 'start': s})['next'], lambda y: e.predict({'y': y})['mask'], spec)
-    return lambda spec: np.stack([run(*net, spec) for net in nets])
 def ratio(m): p = abs(m) ** 2; return p / (p.sum(0) + 1e-9)
 # Qué hacer con las 3 redes, cada una entrenada para un tipo pero capaz de dar los tres.
 RECIPES = {'tres-directo': lambda m: m[range(3), range(3)], 'tres-reparto': lambda m: ratio(m[range(3), range(3)]),
