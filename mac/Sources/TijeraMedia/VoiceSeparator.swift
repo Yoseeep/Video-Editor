@@ -100,7 +100,7 @@ public enum VoiceSeparator {
 
     /// Dice si ha encontrado música.
     private static func split(_ input: TrackReader, duration: Double, music: URL, background: URL, sorter: any Sorter,
-                              isCancelled: () -> Bool, progress: (Double) -> Void) throws -> Bool {
+                              isCancelled: @escaping () -> Bool, progress: (Double) -> Void) throws -> Bool {
         let format = input.format, total = Int((duration * format.sampleRate).rounded())
         var splitter = SoundSplitter(channels: Int(format.channelCount), kinds: 2) { spectrum in
             try sorter.weigh(spectrum, isCancelled: isCancelled)

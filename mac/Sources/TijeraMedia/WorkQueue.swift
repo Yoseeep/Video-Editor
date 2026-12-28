@@ -4,7 +4,7 @@ import Synchronization
 /// Hace en su propia cola un trabajo que bloquea el hilo, como leer un vídeo entero.
 ///
 /// En los hilos de Swift, varios trabajos así a la vez los agotarían y ninguno terminaría.
-func onOwnQueue<T: Sendable>(_ name: String, _ work: @escaping @Sendable (_ isCancelled: () -> Bool) throws -> T) async throws -> T {
+func onOwnQueue<T: Sendable>(_ name: String, _ work: @escaping @Sendable (_ isCancelled: @escaping () -> Bool) throws -> T) async throws -> T {
     let cancelled = Atomic(false)
     return try await withTaskCancellationHandler {
         try await withCheckedThrowingContinuation { continuation in
