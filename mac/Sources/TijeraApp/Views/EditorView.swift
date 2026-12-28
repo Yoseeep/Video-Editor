@@ -137,9 +137,9 @@ struct EditorView: View {
         VStack(alignment: .leading, spacing: 5) {
             timeline
             HStack(spacing: 10) {
-                Text(L("editor.markHint")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                SoundNotice(model: model).font(.caption)
                 Spacer(minLength: 0)
-                SeparationControl(model: model)
+                SeparationControl(model: model).layoutPriority(1)
             }
         }
         if model.takePhase == .idle { SegmentBar(model: model) } else { TakeBar(model: model) }

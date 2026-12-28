@@ -102,6 +102,21 @@ private struct SpeakerName: View {
     }
 }
 
+/// Lo que hay que saber del sonido, o si no hay nada, cómo se marca un tramo.
+struct SoundNotice: View {
+    let model: EditorModel
+
+    var body: some View {
+        if case .failed(let message) = model.separation {
+            Text(message).foregroundStyle(.red).lineLimit(2).help(message)
+        } else if !model.missingVoices.isEmpty, !model.isSeparating {
+            Text(L("separation.needed")).foregroundStyle(.orange).lineLimit(2).help(L("separation.needed"))
+        } else {
+            Text(L("editor.markHint")).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+}
+
 /// Separar la voz, su progreso y volver atrás.
 struct SeparationControl: View {
     @Bindable var model: EditorModel
@@ -116,11 +131,8 @@ struct SeparationControl: View {
             case .downloading(let value): progress("music.downloading", value)
             case .improving(let value): progress("music.working", value)
             case .findingSpeakers(let value): progress("speakers.working", value)
-            case .failed(let message):
-                Text(message).foregroundStyle(.red).lineLimit(1).help(message)
-                button
-            case .idle:
-                button
+            // Lo que ha fallado lo dice `SoundNotice`, que tiene más sitio.
+            case .failed, .idle: button
             }
         }
         .controlSize(.small)
@@ -152,9 +164,7 @@ struct SeparationControl: View {
     }
 
     @ViewBuilder private var button: some View {
-        if !model.missingVoices.isEmpty {
-            Text(L("separation.needed")).foregroundStyle(.orange).lineLimit(1).help(L("separation.needed"))
-        } else if model.isSplit {
+        if model.isSplit, model.missingVoices.isEmpty {
             CommandButton(command: .divideVoice, model: model, title: model.isDivided ? L("speakers.undo") : nil)
             CommandButton(command: .improveMusic, model: model, title: model.hasFineMusic ? L("music.undo") : nil)
         }
