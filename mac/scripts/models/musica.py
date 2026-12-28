@@ -10,6 +10,7 @@ import math
 import os
 import subprocess
 import sys
+import time
 
 import coremltools as ct
 import numpy as np
@@ -23,15 +24,15 @@ def difference(got, want):
     return 10 * np.log10(np.mean((got - want) ** 2) / np.mean(want ** 2) + 1e-20)
 
 
-def check(path, unit):
-    """Compara el modelo con lo que dio la red original. En un proceso aparte, por si Core ML se cierra al cargar."""
-    data = dict(np.load('referencia.npz'))
-    want = {name: data.pop(name) for name in ('spec', 'wave')}
-    got = ct.models.MLModel(path, compute_units=ct.ComputeUnit[unit]).predict(data)
-    errors = {name: difference(got[name], value) for name, value in want.items()}
-    print(unit, {name: f'{error:.0f} dB' for name, error in errors.items()}, flush=True)
-    # Así un NaN también cuenta como fallo.
-    sys.exit(0 if all(error < LIMIT for error in errors.values()) else 1)
+def predict(path, unit):
+    """En un proceso aparte, por si Core ML se cierra al cargar."""
+    data = dict(np.load('entrada.npz'))
+    model = ct.models.MLModel(path, compute_units=ct.ComputeUnit[unit])
+    model.predict(data)
+    start = time.time()
+    result = model.predict(data)
+    print(f'{time.time() - start:.1f} s por 7,8 s', flush=True)
+    np.savez('salida.npz', **result)
 
 
 def convert(sound, out):
@@ -92,27 +93,44 @@ def convert(sound, out):
         nn.MultiheadAttention.forward = attention
         net = Music(core).eval()
         y, yt = net(x, xt)
-        got = core._ispec(core._mask(spectrum, (y * std + 3 * mean)[None]), SAMPLES)[0, 0] + yt[0] * wave_std + 3 * wave_mean
-        error = difference(got.numpy(), want.numpy())
+
+        def error_of(y, yt):
+            """Cuánto se aparta lo que se oye de lo que da la red original, en dB."""
+            got = core._ispec(core._mask(spectrum, (y * std + 3 * mean)[None]), SAMPLES)[0, 0] + yt[0] * wave_std + 3 * wave_mean
+            return difference(got.numpy(), want.numpy())
+
+        error = error_of(y, yt)
         print(f'El centro de la red, frente a la original: {error:.0f} dB', flush=True)
         if not error < 2 * LIMIT:
             sys.exit('No coincide con la red original')
-        np.savez('referencia.npz', x=x.numpy(), xt=xt.numpy(), spec=y.numpy(), wave=yt.numpy())
+        np.savez('entrada.npz', x=x.numpy(), xt=xt.numpy())
         traced = torch.jit.trace(net, (x, xt), check_trace=False)
 
-    model = ct.convert(
-        traced,
-        inputs=[ct.TensorType('x', shape=x.shape, dtype=np.float32), ct.TensorType('xt', shape=xt.shape, dtype=np.float32)],
-        outputs=[ct.TensorType('spec', dtype=np.float32), ct.TensorType('wave', dtype=np.float32)],
-        minimum_deployment_target=ct.target.macOS15, compute_precision=ct.precision.FLOAT16, skip_model_load=True)
     os.makedirs(out, exist_ok=True)
-    path = f'{out}/musica.mlpackage'
-    model.save(path)
-    # Todas, para ver los números de cada una aunque falle alguna.
-    codes = [subprocess.run([sys.executable, __file__, 'comprobar', path, unit]).returncode for unit in ('CPU_ONLY', 'CPU_AND_GPU', 'ALL')]
-    if any(codes):
-        sys.exit(f'El modelo no coincide o se cierra: {codes}')
+    heavy = {'conv', 'conv_transpose', 'linear', 'matmul'}
+    variants = {
+        'todo16': ct.precision.FLOAT16,
+        'pesos16': ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type in heavy),
+        'sin-norma': ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type not in {'softmax', 'reduce_mean', 'reduce_sum', 'reduce_sum_square', 'layer_norm', 'instance_norm', 'batch_norm', 'real_div', 'sqrt', 'rsqrt', 'square'}),
+        'conv16': ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type in {'conv', 'conv_transpose'}),
+        'lineal16': ct.transform.FP16ComputePrecision(op_selector=lambda op: op.op_type in {'linear', 'matmul'}),
+    }
+    for name, precision in variants.items():
+        model = ct.convert(
+            traced,
+            inputs=[ct.TensorType('x', shape=x.shape, dtype=np.float32), ct.TensorType('xt', shape=xt.shape, dtype=np.float32)],
+            outputs=[ct.TensorType('spec', dtype=np.float32), ct.TensorType('wave', dtype=np.float32)],
+            minimum_deployment_target=ct.target.macOS15, compute_precision=precision, skip_model_load=True)
+        path = f'{out}/{name}.mlpackage'
+        model.save(path)
+        size = sum(os.path.getsize(os.path.join(d, f)) for d, _, files in os.walk(path) for f in files) / 1e6
+        for unit in ('CPU_ONLY', 'ALL'):
+            if subprocess.run([sys.executable, __file__, 'predecir', path, unit]).returncode:
+                print('MEDIDA', name, unit, 'se cierra', flush=True); continue
+            got = {key: torch.from_numpy(value) for key, value in np.load('salida.npz').items()}
+            print('MEDIDA', name, unit, f"{size:.0f} MB, espectro {difference(got['spec'].numpy(), y.numpy()):.0f} dB, lo que se oye {error_of(got['spec'], got['wave']):.0f} dB", flush=True)
+    sys.exit('Solo es una medida')
 
 
 if __name__ == '__main__':
-    check(*sys.argv[2:]) if sys.argv[1] == 'comprobar' else convert(*sys.argv[1:])
+    predict(*sys.argv[2:]) if sys.argv[1] == 'predecir' else convert(*sys.argv[1:])

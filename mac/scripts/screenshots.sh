@@ -171,6 +171,9 @@ SWIFT
   # Dividir por persona, con la descarga de verdad. Aquí habla una sola: tiene que decirlo y no cambiar nada.
   key 'keystroke "p"'; shot "$language-20-dividir" 1; key 'key code 36'; sleep 20; shot "$language-21-una-persona"
   ls -d ~/Library/Application\ Support/$id/Modelos/Personas || { echo "No se han descargado los modelos de personas"; failed=1; }
+  # Mejorar la música, también con su descarga. Aquí no hay: tiene que decirlo.
+  key 'key code 53'; key 'keystroke "V" using shift down'; shot "$language-22-mejorar" 1; key 'key code 36'; sleep 45; shot "$language-23-sin-musica"
+  ls -d ~/Library/Application\ Support/$id/Modelos/musica.mlmodelc || { echo "No se ha descargado el modelo de música"; failed=1; }
   ls -l ~/Library/Application\ Support/$id/Trabajos/*/*.m4a || { echo "No están los archivos de la voz"; failed=1; }
   key 'key code 53'; quit
 
