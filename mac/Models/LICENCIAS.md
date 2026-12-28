@@ -11,4 +11,4 @@ Licencia de los pesos: Apache 2.0, en `LICENCIA-APACHE-2.0.txt`. Código origina
 ## Lo que se descarga aparte
 
 - **Personas:** [FluidAudio](https://github.com/FluidInference/FluidAudio) 0.18.8 (Apache 2.0) con los modelos [speaker-diarization-coreml](https://huggingface.co/FluidInference/speaker-diarization-coreml), hechos a partir de [pyannote Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) (CC BY 4.0).
-- **Música:** [HTDemucs](https://github.com/facebookresearch/demucs), de Alexandre Défossez y Meta (MIT). **Cambios:** solo el centro de la red, pasado a Core ML en 16 bits, con la suma de batería, bajo y otros. Se hace con `spikes/sound-types/demix.py`.
+- **Música:** [HTDemucs](https://github.com/facebookresearch/demucs), de Alexandre Défossez y Meta (MIT). **Cambios:** solo el centro de la red, pasado a Core ML en 16 bits, con la suma de batería, bajo y otros. Se hace con `mac/scripts/models/musica.py`.
