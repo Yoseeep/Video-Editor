@@ -77,14 +77,8 @@ class Step(nn.Module):
         self.f1, self.f2, self.t1, self.t2 = r.freq_path[1], r.freq_path[2], r.frame_path[1], r.frame_path[2]
     def across(self, x): return self.f2(self.f1(self.freq(x.permute(0, 1, 3, 2)))).permute(0, 1, 3, 2) + x
     def along(self, z): return self.t2(self.t1(self.time(z))) + z
-    def forward(self, x, start): return self.along(self.across(self.join(x + start)))
-class First(nn.Module):
-    """Espectro a la primera vuelta ya dada, y lo que se suma en todas."""
-    def __init__(self, net): super().__init__(); self.front, self.step = Front(net), Step(net)
-    def forward(self, spec): a = self.front(spec); return self.step.along(self.step.across(a)), a
-class Half(nn.Module):
-    def __init__(self, step, which): super().__init__(); self.step, self.which = step, which
-    def forward(self, x): return getattr(self.step, self.which)(x)
+    # La primera vuelta entra tal cual; las demás, sumadas al principio. `first` vale 1 o 0.
+    def forward(self, x, start, first): return self.along(self.across(first * x + (1 - first) * self.join(x + start)))
 class Back(nn.Module):
     """Bandas a la máscara compleja de cada tipo [3, 2, 1025, 1034], en el orden de KINDS."""
     def __init__(self, net): super().__init__(); self.mask, self.widths, self.n = net.mask, [int(w) for w in net.band_width], net.num_output
@@ -95,22 +89,6 @@ class Back(nn.Module):
             re = m[0] - ((total[0] - 1) / self.n).unsqueeze(0); im = m[1] - (total[1] / self.n).unsqueeze(0)
             parts.append(torch.stack([torch.stack([re[k], im[k]]) for k in (2, 0, 1)]))
         return torch.cat(parts, 2)
-def ratio(m): p = abs(m) ** 2; return p / (p.sum(0) + 1e-9)
-# Qué hacer con las 3 redes, cada una entrenada para un tipo pero capaz de dar los tres.
-RECIPES = {'tres-directo': lambda m: m[range(3), range(3)], 'tres-reparto': lambda m: ratio(m[range(3), range(3)]),
-           'red-gente': lambda m: ratio(m[0]), 'red-musica': lambda m: ratio(m[1]), 'red-ruidos': lambda m: ratio(m[2]), 'media': lambda m: ratio(m.mean(0))}
+
 window = torch.hann_window(WIN)
 def spectrum(x): return torch.stft(torch.as_tensor(x, dtype=torch.float32), WIN, HOP, window=window, return_complex=True)
-def sound(S, n): return torch.istft(S, WIN, HOP, window=window, length=n).numpy()
-def sort(x, masks, step=8):
-    """Reparte `x` (mono, 44,1 kHz) con cada receta: {receta: [gente, musica, ruidos]}."""
-    hop = step * SR; fade = LENGTH - hop; n = len(x); pad = np.concatenate([np.zeros(fade), x, np.zeros(LENGTH)])
-    ramp = np.sin(np.linspace(0, np.pi / 2, fade)) ** 2; w = np.ones(LENGTH); w[:fade] = ramp; w[-fade:] = 1 - ramp
-    out = {r: np.zeros((3, len(pad))) for r in RECIPES}
-    for at in range(0, n + fade, hop):
-        part = pad[at:at + LENGTH]; level = np.sqrt(np.mean(part ** 2))
-        if level < 1e-6: continue
-        S = spectrum(part); m = np.asarray(masks(torch.view_as_real(S / level * .1).permute(2, 0, 1)[None].contiguous().numpy()), dtype='f4')
-        m = m[:, :, 0] + 1j * m[:, :, 1]
-        for r, recipe in RECIPES.items(): out[r][:, at:at + LENGTH] += sound(S * torch.from_numpy(recipe(m).astype('c8')), LENGTH) * w
-    return {r: o[:, fade:fade + n] for r, o in out.items()}

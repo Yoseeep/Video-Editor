@@ -46,9 +46,9 @@ with torch.inference_mode():
         for unit in ('CPU_ONLY', 'CPU_AND_GPU', 'ALL'):
             r = subprocess.run([sys.executable, 'demix.py', 'comprobar', path, unit])
             if r.returncode: print(f'CASO {path} {unit} se cae ({r.returncode})', flush=True)
-    for name, precision in (('32', ct.precision.FLOAT32), ('16', ct.precision.FLOAT16)):
-        t = time.time(); model = ct.convert(traced, inputs=[ct.TensorType('x', shape=a.shape), ct.TensorType('xt', shape=b.shape)], outputs=[ct.TensorType('spec'), ct.TensorType('wave')], minimum_deployment_target=ct.target.macOS15, compute_precision=precision, skip_model_load=True)
+    for name, precision in (('16', ct.precision.FLOAT16),):
+        t = time.time(); model = ct.convert(traced, inputs=[ct.TensorType('x', shape=a.shape, dtype=np.float32), ct.TensorType('xt', shape=b.shape, dtype=np.float32)], outputs=[ct.TensorType('spec', dtype=np.float32), ct.TensorType('wave', dtype=np.float32)], minimum_deployment_target=ct.target.macOS15, compute_precision=precision, skip_model_load=True)
         path = f'{out}/musica{name}.mlpackage'; model.save(path); print(f'CASO convertido en {time.time() - t:.0f} s', flush=True); test(path)
-        if name == '32':
+        if name == '16':
             small = cto.linear_quantize_weights(model, cto.OptimizationConfig(global_config=cto.OpLinearQuantizerConfig(mode='linear_symmetric', granularity='per_channel')))
             path = f'{out}/musica8.mlpackage'; small.save(path); test(path)

@@ -20,7 +20,7 @@ jobs:
       - run: |
           set -e; pip install -q torch==2.7.0 coremltools==9.0 'numpy<2.4' scipy soundfile soxr huggingface_hub safetensors librosa 'typeguard<3' packaging 'setuptools<81' einops
           cd spikes/sound-types; git clone -q https://github.com/JusperLee/TIGER; git -C TIGER checkout -q 9f18d4a10a7137e1ce8052cfb62215179f1287b6
-          python fast.py ../../escenas/bar-mix.wav out
+          python convert.py ../../escenas/bar-mix.wav out
       - uses: actions/upload-artifact@v4
         with: { name: tiger, path: 'spikes/sound-types/out/*.mlpackage', retention-days: 7 }
   demucs:
