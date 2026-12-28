@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Synchronization
 import Testing
 import TijeraCore
 @testable import TijeraMedia
@@ -99,6 +100,18 @@ import TijeraCore
         #expect(voice[0].count == scene.clean.count + 48_000)
         #expect(Sounds.level(voice[0][0..<40_000]) < -60)
         #expect(abs(lag([Float](repeating: 0, count: 48_000) + scene.clean, voice[0], from: 72_000)) <= 1)
+    }
+
+    /// Lo demás de la separación tampoco acumula memoria, dure lo que dure el vídeo.
+    @Test func memoryStaysFlat() async throws {
+        let asset = AVURLAsset(url: try await FixtureMaker.video(duration: 600)), used = Mutex<[Double]>([])
+        let id = try #require(try await asset.loadTracks(withMediaType: .audio).first).trackID
+        _ = try await VoiceSeparator.separate(asset, trackID: id, into: FixtureMaker.folder(), sorter: { AllBackground() }) { value in
+            if value > 0.2, value < 1 { used.withLock { $0.append(megabytesInUse()) } }
+        }
+        let all = used.withLock { $0 }, third = all.count / 3
+        print("MEMORIA resto", stride(from: 0, to: all.count, by: max(all.count / 12, 1)).map { Int(all[$0]) })
+        #expect(third > 0 && all.suffix(third).max()! - all.prefix(third).max()! < 60)
     }
 
     @Test func cancellingLeavesNoFiles() async throws {

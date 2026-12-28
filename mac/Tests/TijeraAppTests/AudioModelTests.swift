@@ -329,7 +329,7 @@ private actor Calls {
         model.perform(.improveMusic)
         model.stop()
         store.sweep()
-        let other = self.model()
+        let other = self.model(music: fakeMusic(installed: true))
         await other.open(url)
         await other.settle()
         #expect(other.hasFineMusic && other.missingVoices.isEmpty && !other.isSeparating)
@@ -429,6 +429,9 @@ private actor Calls {
         await other.settle()
         #expect(other.audio?[.voice(id)]?.isMuted == false)
         #expect(other.visibleTracks.map(\.id) == [.voice(id), .music(id), .background(id)])
+        // Sin cambios sonaría el original; al quitar el ambiente se oyen las pistas.
+        other.toggleMute(.background(id))
+        await other.settle()
         #expect(Sounds.tone(2_000, in: try await heard(other), 3, 4) > -14)
     }
 
