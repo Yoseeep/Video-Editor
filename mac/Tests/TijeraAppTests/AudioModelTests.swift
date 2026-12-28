@@ -373,16 +373,6 @@ private actor Calls {
         #expect(!model.isDivided && model.settings.thresholdDB == -33)
     }
 
-    /// Mientras el modelo no se pueda descargar, no se ofrece un botón que fallaría.
-    @Test func musicIsNotImprovedWithoutAModelToDownload() async throws {
-        var music = fakeMusic()
-        music.isOffered = false
-        let (model, _) = try await opened(fakeSeparationWithMusic, music: music)
-        model.separate()
-        await model.settleSeparation()
-        #expect(!model.isEnabled(.improveMusic) && AppCommand.offered.contains(.improveMusic) == MusicImprover.isPublished)
-    }
-
     @Test func videoWithoutMusicSaysSo() async throws {
         let (model, _) = try await opened(music: fakeMusic(installed: true, finds: false))
         model.separate()

@@ -100,7 +100,7 @@ private struct EditorCommands: Commands {
                     .disabled(model?.isEnabled(command) != true)
             }
             Divider()
-            ForEach([AppCommand.separate, .improveMusic, .divideVoice, .nextTrack, .soloTrack, .muteTrack, .eraseInTrack, .removeTrack, .record, .removeTake].filter(AppCommand.offered.contains)) { command in
+            ForEach([AppCommand.separate, .improveMusic, .divideVoice, .nextTrack, .soloTrack, .muteTrack, .eraseInTrack, .removeTrack, .record, .removeTake]) { command in
                 Button("\(title(of: command))  (\(command.keyLabel))") { model?.perform(command) }
                     .disabled(model?.isEnabled(command) != true)
             }

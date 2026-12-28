@@ -4,11 +4,9 @@ import TijeraCore
 
 /// Vuelve a sacar la música con HTDemucs, que la distingue mejor cuando llega con eco. Es un modelo aparte, que solo se descarga si se pide.
 public enum MusicImprover {
-    public static let downloadBytes = 0
+    public static let downloadBytes = 79_144_690
     static let downloadURL = URL(string: "https://github.com/Yoseeep/Video-Editor/releases/download/music-1/musica.zip")!
-    static let sha256 = ""
-    /// Si el modelo está ya en su sitio de descarga. Mientras no lo esté, la app no lo ofrece.
-    public static var isPublished: Bool { !sha256.isEmpty }
+    static let sha256 = "153dcc8f1b9ff4cbd0e8500ecc1a9ccad221833c62ce252e3405550a5295ea93"
 
     private static let name = "musica.mlmodelc"
     private static let chunk = 16_384
