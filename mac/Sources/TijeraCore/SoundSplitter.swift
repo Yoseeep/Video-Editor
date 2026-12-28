@@ -2,7 +2,7 @@ import Foundation
 
 /// Reparte un sonido entre varias pistas, frecuencia a frecuencia, según los pesos que da un modelo.
 ///
-/// Va por tramos de 12 s, uno cada 8, que se funden entre sí. Solo guarda el tramo en curso, dure lo que dure el sonido.
+/// Va por tramos de 12 s, uno cada 8, que se funden entre sí.
 public struct SoundSplitter {
     /// El sonido que entiende el modelo.
     public static let sampleRate = 44_100.0
@@ -16,104 +16,64 @@ public struct SoundSplitter {
     public typealias Weigh = (_ spectrum: [Float]) throws -> [[Float]]
 
     private let weigh: Weigh
-    private let segment: Int, step: Int, frames: Int
+    private let frames: Int
     private let fourier = Fourier(size: size)
     private let window: [Float]
-    /// Lo que suman las ventanas en cada muestra, para deshacerlas, junto con el fundido entre tramos.
+    /// Lo que suman las ventanas en cada muestra, para deshacerlas.
     private let shape: [Float]
-
-    private var input: [[Float]]
-    /// Por pista y canal, lo que aún ha de sumarse con el tramo siguiente.
-    private var output: [[[Float]]]
-    private var received = 0, delivered = 0, toSkip: Int
+    private var segments: Segments
 
     public init(channels: Int, kinds: Int, weigh: @escaping Weigh) {
         self.init(channels: channels, kinds: kinds, segment: Self.segment, step: Self.step, weigh: weigh)
     }
 
     init(channels: Int, kinds: Int, segment: Int, step: Int, weigh: @escaping Weigh) {
-        (self.weigh, self.segment, self.step) = (weigh, segment, step)
-        let size = Self.size, hop = Self.hop, frames = 1 + segment / hop, fade = segment - step
+        let size = Self.size, hop = Self.hop, frames = 1 + segment / hop
+        self.weigh = weigh
         self.frames = frames
         let window = (0..<size).map { 0.5 - 0.5 * cos(2 * Float.pi * Float($0) / Float(size)) }
         self.window = window
         var sums = [Float](repeating: 0, count: segment + size)
         for frame in 0..<frames { for index in 0..<size { sums[frame * hop + index] += window[index] * window[index] } }
-        shape = (0..<segment).map { index in
-            let rise = index < fade ? index : index >= step ? segment - 1 - index : fade
-            let ramp = pow(sin(Float.pi / 2 * (Float(rise) + 0.5) / Float(fade)), 2)
-            return (rise == fade ? 1 : ramp) / (sums[index + size / 2] * Float(size))
-        }
-        // El primer tramo empieza con silencio, para que el sonido no entre a medio fundido.
-        toSkip = fade
-        input = Array(repeating: [Float](repeating: 0, count: fade), count: channels)
-        output = Array(repeating: Array(repeating: [Float](repeating: 0, count: segment), count: channels), count: kinds)
+        shape = (0..<segment).map { 1 / (sums[$0 + size / 2] * Float(size)) }
+        segments = Segments(channels: channels, kinds: kinds, length: segment, step: step)
     }
 
     /// Las muestras que guarda ahora mismo.
-    var waiting: Int { input[0].count }
+    var waiting: Int { segments.waiting }
 
     /// Recibe un trozo, una lista por canal, y devuelve lo que ya esté listo, por pista y canal. Va con retraso.
-    public mutating func process(_ sound: [[Float]]) throws -> [[[Float]]] {
-        received += sound[0].count
-        return try push(sound)
-    }
+    public mutating func process(_ sound: [[Float]]) throws -> [[[Float]]] { try segments.process(sound, split) }
 
     /// Lo que quedaba por salir. En total sale tanto como ha entrado.
-    public mutating func finish() throws -> [[[Float]]] {
-        var ready = empty
-        while delivered < received {
-            let more = try push(Array(repeating: [Float](repeating: 0, count: step), count: input.count))
-            for kind in ready.indices { for channel in ready[kind].indices { ready[kind][channel] += more[kind][channel] } }
-        }
-        return ready
-    }
+    public mutating func finish() throws -> [[[Float]]] { try segments.finish(split) }
 
-    private var empty: [[[Float]]] { output.map { $0.map { _ in [] } } }
-
-    private mutating func push(_ sound: [[Float]]) throws -> [[[Float]]] {
-        for channel in input.indices { input[channel] += sound[channel] }
-        var ready = empty
-        while input[0].count >= segment {
-            try splitSegment()
-            let count = max(min(step - toSkip, received - delivered), 0)
-            for kind in output.indices {
-                for channel in input.indices {
-                    ready[kind][channel] += output[kind][channel][toSkip..<toSkip + count]
-                    output[kind][channel].removeFirst(step)
-                    output[kind][channel] += [Float](repeating: 0, count: step)
-                }
-            }
-            for channel in input.indices { input[channel].removeFirst(step) }
-            delivered += count
-            toSkip = 0
-        }
-        return ready
-    }
-
-    private mutating func splitSegment() throws {
-        let sound = input.map { Array($0.prefix(segment)) }, share = 1 / Float(sound.count)
+    /// `nil` si el tramo está en silencio.
+    private func split(_ sound: [[Float]]) throws -> [[[Float]]]? {
+        let segment = sound[0].count, share = 1 / Float(sound.count)
         let power = (0..<segment).reduce(Float(0)) { sum, index in
             let sample = sound.reduce(Float(0)) { $0 + $1[index] } * share
             return sum + sample * sample
         }
         let level = (power / Float(segment)).squareRoot()
-        guard level > 1e-6 else { return }
+        guard level > 1e-6 else { return nil }
 
         let spectra = sound.map(spectrum), gain = share * Self.modelLevel / level
         var mono = [Float](repeating: 0, count: 2 * Self.bins * frames)
         for spectrum in spectra { for index in mono.indices { mono[index] += spectrum[index] * gain } }
         let weights = try weigh(mono)
+        var result = Array(repeating: Array(repeating: [Float](), count: sound.count), count: weights.count)
         for channel in spectra.indices {
             // La inversa da dos sonidos reales de una vez, uno en cada parte.
-            for first in stride(from: 0, to: output.count, by: 2) {
-                let second = first + 1 < output.count ? first + 1 : nil
+            for first in stride(from: 0, to: weights.count, by: 2) {
+                let second = first + 1 < weights.count ? first + 1 : nil
                 var parts = [Float](repeating: 0, count: segment + Self.size), others = parts
                 resynthesize(spectra[channel], weights[first], second.map { weights[$0] }, &parts, &others)
-                for index in 0..<segment { output[first][channel][index] += parts[index + Self.size / 2] * shape[index] }
-                if let second { for index in 0..<segment { output[second][channel][index] += others[index + Self.size / 2] * shape[index] } }
+                result[first][channel] = (0..<segment).map { parts[$0 + Self.size / 2] * shape[$0] }
+                if let second { result[second][channel] = (0..<segment).map { others[$0 + Self.size / 2] * shape[$0] } }
             }
         }
+        return result
     }
 
     /// Parte real y luego imaginaria, por frecuencia y dentro por tiempo.

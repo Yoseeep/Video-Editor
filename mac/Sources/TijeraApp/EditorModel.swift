@@ -73,6 +73,8 @@ final class EditorModel {
     // Pistas de sonido. Lo que hacen está en EditorModel+Audio.swift.
     var separation = SeparationPhase.idle
     var asksToSeparate = false
+    var asksToImproveMusic = false
+    var asksToDivideVoice = false
     var activeTrack: TrackSource?
     /// La única que se escucha. No se guarda ni cambia lo que se exporta.
     var solo: TrackSource? {
@@ -137,16 +139,23 @@ final class EditorModel {
     @ObservationIgnored let transcribe: Transcribe
     @ObservationIgnored var separationTask: Task<Void, Never>?
     @ObservationIgnored let separateVoice: SeparateVoice
+    @ObservationIgnored let musicModel: MusicModel
+    @ObservationIgnored let speakerModel: SpeakerModel
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [Any] = []
 
     init(store: ProjectStore, converterFolder: URL, openWork: OpenWork = OpenWork(),
          transcribe: @escaping Transcribe = { try await Transcriber.words(of: $0, language: $1, progress: $2) },
          separateVoice: @escaping SeparateVoice = { try await VoiceSeparator.separate($0, trackID: $1, into: $2, progress: $3) },
+         musicModel: MusicModel? = nil,
+         speakerModel: SpeakerModel? = nil,
          recording: Recording = Recording()) {
         self.recording = recording
         self.transcribe = transcribe
         self.separateVoice = separateVoice
+        let models = converterFolder.deletingLastPathComponent().appending(path: "Modelos", directoryHint: .isDirectory)
+        self.musicModel = musicModel ?? MusicModel(folder: models)
+        self.speakerModel = speakerModel ?? SpeakerModel(folder: models)
         self.store = store
         self.openWork = openWork
         self.converterFolder = converterFolder
@@ -342,15 +351,13 @@ final class EditorModel {
         }
         history.amend { $0.audio = audio }
         if showsTracks {
-            for track in audio?.tracks ?? [] where track.id.file.map(files.contains) ?? true { try await loadEnvelope(of: track.id) }
+            for track in audio?.tracks ?? [] where track.id.file.map(files.contains) ?? true && envelope(of: track.id) == nil { try await loadEnvelope(of: track.id) }
         }
         updateEnvelope()
     }
 
     private func updateEnvelope() {
-        let voices: [LevelEnvelope] = (audio?.tracks ?? []).compactMap { track in
-            if case .voice = track.id { trackEnvelopes[track.id] } else { nil }
-        }
+        let voices = originalTracks.compactMap { audio?.isSplit($0) == true ? trackEnvelopes[.voice($0)] : nil }
         envelope = voices.isEmpty ? mixedEnvelope : voices.dropFirst().reduce(voices[0]) { $0.loudest($1) }
     }
 
@@ -411,6 +418,8 @@ final class EditorModel {
         case .mergeCaption: captionRange != nil && selectedCaption != captions?.captions.last?.id
         case .deleteCaption: captionRange != nil
         case .separate: currentTrack != nil && !isSeparating
+        case .divideVoice: isSplit && !isSeparating && missingVoices.isEmpty
+        case .improveMusic: isSplit && !isSeparating && missingVoices.isEmpty
         case .nextTrack, .removeTrack: visibleTracks.count > 1
         case .soloTrack, .muteTrack: showsTracks
         case .eraseInTrack: markedRange != nil && currentTrack != nil
@@ -453,6 +462,8 @@ final class EditorModel {
         case .mergeCaption: mergeCaption()
         case .deleteCaption: deleteCaption()
         case .separate: toggleSeparation()
+        case .improveMusic: toggleFineMusic()
+        case .divideVoice: toggleDivision()
         case .nextTrack: selectNextTrack()
         case .soloTrack: if let currentTrack { toggleSolo(currentTrack.id) }
         case .muteTrack: if let currentTrack { toggleMute(currentTrack.id) }

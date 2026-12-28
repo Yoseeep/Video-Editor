@@ -1,5 +1,6 @@
 import SwiftUI
 import TijeraCore
+import TijeraMedia
 import UniformTypeIdentifiers
 
 /// Lo que comparten todas las ventanas.
@@ -11,6 +12,8 @@ final class AppServices {
     let folder = URL.applicationSupportDirectory.appending(path: bundleID, directoryHint: .isDirectory)
     var store: ProjectStore { ProjectStore(root: folder.appending(path: "Trabajos", directoryHint: .isDirectory)) }
     var converterFolder: URL { folder.appending(path: "Conversor", directoryHint: .isDirectory) }
+    /// Lo mejorado con el modelo no lo necesita: se puede borrar cuando se quiera.
+    var modelsFolder: URL { folder.appending(path: "Modelos", directoryHint: .isDirectory) }
     let openWork = OpenWork()
     var openWindow: ((URL) -> Void)?
     /// Los vídeos abiertos, para guardarlos al salir.
@@ -78,6 +81,12 @@ private struct EditorCommands: Commands {
             item(.export)
         }
         CommandGroup(after: .appSettings) {
+            if MusicImprover.isInstalled(in: AppServices.shared.modelsFolder) {
+                Button(L("menu.removeMusicModel", Int64(MusicImprover.downloadBytes).formatted(.byteCount(style: .file)))) { try? MusicImprover.remove(from: AppServices.shared.modelsFolder) }
+            }
+            if SpeakerFinder.isInstalled(in: AppServices.shared.modelsFolder) {
+                Button(L("menu.removeSpeakerModel", Int64(SpeakerFinder.downloadBytes).formatted(.byteCount(style: .file)))) { try? SpeakerFinder.remove(from: AppServices.shared.modelsFolder) }
+            }
             Button(L("menu.uninstall")) { Uninstaller.confirmAndRun() }
         }
         CommandGroup(replacing: .undoRedo) {
@@ -91,8 +100,8 @@ private struct EditorCommands: Commands {
                     .disabled(model?.isEnabled(command) != true)
             }
             Divider()
-            ForEach([AppCommand.separate, .nextTrack, .soloTrack, .muteTrack, .eraseInTrack, .removeTrack, .record, .removeTake]) { command in
-                Button("\(command == .separate && model?.isSplit == true ? L("track.join") : command.title)  (\(command.keyLabel))") { model?.perform(command) }
+            ForEach([AppCommand.separate, .improveMusic, .divideVoice, .nextTrack, .soloTrack, .muteTrack, .eraseInTrack, .removeTrack, .record, .removeTake]) { command in
+                Button("\(title(of: command))  (\(command.keyLabel))") { model?.perform(command) }
                     .disabled(model?.isEnabled(command) != true)
             }
             Divider()
@@ -100,6 +109,14 @@ private struct EditorCommands: Commands {
             item(.mergeCaption)
             item(.deleteCaption)
         }
+    }
+
+    /// Estas órdenes se deshacen con la misma tecla.
+    private func title(of command: AppCommand) -> String {
+        if command == .separate, model?.isSplit == true { return L("track.join") }
+        if command == .divideVoice, model?.isDivided == true { return L("speakers.undo") }
+        if command == .improveMusic, model?.hasFineMusic == true { return L("music.undo") }
+        return command.title
     }
 
     private func item(_ command: AppCommand) -> some View {

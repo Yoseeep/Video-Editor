@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import Foundation
 import SwiftUI
+import Synchronization
 import Testing
 import TijeraCore
 import TijeraMedia
@@ -35,14 +36,14 @@ private actor Calls {
 @MainActor @Suite(.timeLimit(.minutes(4))) final class AudioModelTests {
     let store = ProjectStore(root: FileManager.default.temporaryDirectory.appending(path: "tijera-pistas-\(UUID().uuidString)"))
 
-    private func model(_ separate: @escaping SeparateVoice = fakeSeparation) -> EditorModel {
-        EditorModel(store: store, converterFolder: store.root.appending(path: "Conversor"), separateVoice: separate)
+    private func model(_ separate: @escaping SeparateVoice = fakeSeparation, music: MusicModel? = nil, speakers: SpeakerModel? = nil) -> EditorModel {
+        EditorModel(store: store, converterFolder: store.root.appending(path: "Conversor"), separateVoice: separate, musicModel: music, speakerModel: speakers)
     }
 
     /// Vídeo de 10 s con silencios en 2–3 y 6–8, ya abierto.
-    private func opened(_ separate: @escaping SeparateVoice = fakeSeparation, secondTrack: [TimeRange]? = nil) async throws -> (EditorModel, URL) {
+    private func opened(_ separate: @escaping SeparateVoice = fakeSeparation, secondTrack: [TimeRange]? = nil, music: MusicModel? = nil, speakers: SpeakerModel? = nil) async throws -> (EditorModel, URL) {
         let url = try await FixtureMaker.video(duration: 10, silences: [r(2, 3), r(6, 8)], secondTrack: secondTrack)
-        let model = model(separate)
+        let model = model(separate, music: music, speakers: speakers)
         await model.open(url)
         await model.settle()
         return (model, url)
@@ -208,6 +209,141 @@ private actor Calls {
         #expect(!model.showsTracks)
         model.perform(.separate)
         #expect(model.visibleTracks.count == 3 && !model.asksToSeparate)
+    }
+
+    // MARK: Dividir por persona
+
+    private func fakeSpeakers(installed: Bool = true, _ turns: [SpeakerTurn]) -> SpeakerModel {
+        let ready = Mutex(installed)
+        return SpeakerModel(isInstalled: { ready.withLock { $0 } }, install: { _ in ready.withLock { $0 = true } }, turns: { voice, _ in
+            guard voice.lastPathComponent.hasPrefix("voz-"), FileManager.default.fileExists(atPath: voice.path) else { throw MediaError.sourceMissing }
+            return turns
+        })
+    }
+
+    @Test func everyPersonHasATrack() async throws {
+        let turns = [SpeakerTurn(speaker: 0, range: r(0, 3)), SpeakerTurn(speaker: 1, range: r(3, 5)), SpeakerTurn(speaker: 0, range: r(8, 10))]
+        let (model, url) = try await opened(speakers: fakeSpeakers(installed: false, turns))
+        #expect(!model.isEnabled(.divideVoice))
+        model.separate()
+        await model.settleSeparation()
+        let id = try #require(model.currentTrack).id.number, silences = model.review.segments
+        model.perform(.divideVoice)
+        #expect(model.asksToDivideVoice && !model.isSeparating)
+        model.divideVoice()
+        #expect(model.separation == .downloading(0) && model.isEnabled(.cut))
+        await model.settleSeparation()
+        await model.settle()
+        #expect(model.isDivided && model.visibleTracks.map(\.id) == [.speaker(id, 0), .speaker(id, 1), .background(id)])
+        #expect(model.review.segments == silences && model.envelope(of: .speaker(id, 1)) != nil)
+
+        // Callar a una persona no calla a la otra ni al ambiente.
+        model.toggleMute(.speaker(id, 1))
+        var sound = try await heard(model)
+        #expect(Sounds.tone(1_000, in: sound, 3.2, 4.8) < -60 && Sounds.tone(1_000, in: sound, 2.2, 2.8) > -14 && Sounds.tone(3_000, in: sound, 3.2, 4.8) > -14)
+        model.activeTrack = .speaker(id, 0)
+        model.markedRange = r(2, 3)
+        #expect(model.canRecord)
+
+        // El nombre se guarda, y se deshace como lo demás.
+        model.rename(.speaker(id, 1), to: "  Ana ")
+        #expect(model.name(of: .speaker(id, 1)) == "Ana")
+        model.perform(.undo)
+        #expect(model.name(of: .speaker(id, 1)) == L("track.speaker", 2))
+        model.perform(.redo)
+        model.stop()
+        store.sweep()
+        let other = self.model()
+        await other.open(url)
+        await other.settle()
+        #expect(other.isDivided && other.name(of: .speaker(id, 1)) == "Ana" && other.missingVoices.isEmpty)
+
+        // Con una sola voz, quien estaba callado sigue callado.
+        other.perform(.divideVoice)
+        await other.settle()
+        #expect(other.visibleTracks.map(\.id) == [.voice(id), .background(id)])
+        sound = try await heard(other)
+        #expect(Sounds.tone(1_000, in: sound, 3.2, 4.4) < -60 && Sounds.tone(1_000, in: sound, 2.2, 2.8) > -14)
+    }
+
+    @Test func onePersonIsNotDivided() async throws {
+        let (model, _) = try await opened(speakers: fakeSpeakers([SpeakerTurn(speaker: 0, range: r(0, 9))]))
+        model.separate()
+        await model.settleSeparation()
+        let before = model.audio
+        model.perform(.divideVoice)
+        #expect(!model.asksToDivideVoice && model.separation == .findingSpeakers(0))
+        await model.settleSeparation()
+        #expect(model.separation == .failed(L("error.oneSpeaker")) && model.audio == before)
+    }
+
+    // MARK: Mejorar la música
+
+    /// Un modelo simulado que saca la música a 2500 Hz y el ambiente a 3500 Hz.
+    private func fakeMusic(installed: Bool = false, installs: Calls = Calls(), finds: Bool = true) -> MusicModel {
+        let ready = Mutex(installed)
+        return MusicModel(isInstalled: { ready.withLock { $0 } }, install: { progress in
+            await installs.add()
+            progress(1)
+            ready.withLock { $0 = true }
+        }, improve: { _, id, folder, _ in
+            guard finds else { return false }
+            try Sounds.write([Sounds.tone(2_500, 10)], to: folder.appending(path: "musica-fina-\(id).m4a"), compressed: true)
+            try Sounds.write([Sounds.tone(3_500, 10)], to: folder.appending(path: "ambiente-fino-\(id).m4a"), compressed: true)
+            return true
+        })
+    }
+
+    @Test func improvedMusicReplacesTheEarlierAndGoesBack() async throws {
+        let installs = Calls(), (model, url) = try await opened(fakeSeparationWithMusic, music: fakeMusic(installs: installs))
+        #expect(!model.isEnabled(.improveMusic))
+        model.separate()
+        await model.settleSeparation()
+        let id = try #require(model.currentTrack).id.number
+        model.toggleMute(.background(id))
+        model.perform(.improveMusic)
+        #expect(model.asksToImproveMusic && !model.isSeparating)
+        model.improveMusic()
+        #expect(model.separation == .downloading(0) && model.isEnabled(.cut) && !model.isEnabled(.improveMusic))
+        await model.settleSeparation()
+        await model.settle()
+        #expect(await installs.count == 1 && model.separation == .idle && model.hasFineMusic)
+        #expect(model.visibleTracks.map(\.id) == [.voice(id), .fineMusic(id), .fineBackground(id)])
+        #expect(model.name(of: .fineMusic(id)) == model.name(of: .music(id)))
+        var sound = try await heard(model)
+        #expect(Sounds.tone(2_500, in: sound, 3, 4) > -14 && Sounds.tone(2_000, in: sound, 3, 4) < -60 && Sounds.tone(3_500, in: sound, 3, 4) < -60)
+
+        // Se deshace como todo, y también con su botón, sin repetir el trabajo.
+        model.perform(.undo)
+        #expect(!model.hasFineMusic && model.audio?[.background(id)]?.isMuted == true)
+        model.asksToImproveMusic = false
+        model.perform(.improveMusic)
+        #expect(model.hasFineMusic && !model.asksToImproveMusic)
+        model.perform(.improveMusic)
+        await model.settle()
+        #expect(model.visibleTracks.map(\.id) == [.voice(id), .music(id), .background(id)])
+        sound = try await heard(model)
+        #expect(Sounds.tone(2_000, in: sound, 3, 4) > -14 && Sounds.tone(2_500, in: sound, 3, 4) < -60)
+
+        // Al cerrar y volver a abrir sigue ahí.
+        model.perform(.improveMusic)
+        model.stop()
+        store.sweep()
+        let other = self.model()
+        await other.open(url)
+        await other.settle()
+        #expect(other.hasFineMusic && other.missingVoices.isEmpty && !other.isSeparating)
+    }
+
+    @Test func videoWithoutMusicSaysSo() async throws {
+        let (model, _) = try await opened(music: fakeMusic(installed: true, finds: false))
+        model.separate()
+        await model.settleSeparation()
+        let before = model.audio
+        model.improveMusic()
+        #expect(model.separation == .improving(0))
+        await model.settleSeparation()
+        #expect(model.separation == .failed(L("error.noMusic")) && model.audio == before && model.isEnabled(.improveMusic))
     }
 
     /// Un trabajo de la versión anterior: el fondo llevaba la música dentro y su archivo se llamaba de otra manera.

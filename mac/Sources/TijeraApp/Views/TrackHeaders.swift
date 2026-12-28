@@ -1,5 +1,6 @@
 import SwiftUI
 import TijeraCore
+import TijeraMedia
 
 /// El nombre y los controles de cada pista, a la altura de su onda.
 struct TrackHeaders: View {
@@ -18,7 +19,11 @@ struct TrackHeaders: View {
         let name = model.name(of: track.id), isActive = track.id == model.currentTrack?.id
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
-                Text(name).fontWeight(isActive ? .semibold : .regular).lineLimit(1)
+                if case .speaker = track.id {
+                    SpeakerName(name: name, isActive: isActive) { model.rename(track.id, to: $0) }
+                } else {
+                    Text(name).fontWeight(isActive ? .semibold : .regular).lineLimit(1)
+                }
                 Spacer(minLength: 0)
                 button(.soloTrack, isOn: model.solo == track.id, .yellow) { model.toggleSolo(track.id) }
                 button(.muteTrack, isOn: track.isMuted, .red) { model.toggleMute(track.id) }
@@ -65,6 +70,38 @@ struct TrackHeaders: View {
     }
 }
 
+/// El nombre de una persona, que se cambia con doble clic.
+private struct SpeakerName: View {
+    let name: String
+    let isActive: Bool
+    let rename: (String) -> Void
+    @State private var draft: String?
+    @FocusState private var isWriting: Bool
+
+    var body: some View {
+        if let draft {
+            TextField(L("track.name"), text: Binding { draft } set: { self.draft = $0 })
+                .textFieldStyle(.plain)
+                .focused($isWriting)
+                .onSubmit(finish)
+                .onExitCommand { self.draft = nil }
+                .onChange(of: isWriting) { if !isWriting { finish() } }
+                .onAppear { isWriting = true }
+        } else {
+            Text(name).fontWeight(isActive ? .semibold : .regular).lineLimit(1)
+                .onTapGesture(count: 2) { draft = name }
+                .help(L("track.rename"))
+                .accessibilityAction(named: L("track.rename")) { draft = name }
+        }
+    }
+
+    private func finish() {
+        guard let draft else { return }
+        self.draft = nil
+        rename(draft)
+    }
+}
+
 /// Separar la voz, su progreso y volver atrás.
 struct SeparationControl: View {
     @Bindable var model: EditorModel
@@ -75,10 +112,10 @@ struct SeparationControl: View {
                 Button(L("track.recover")) { model.editAudio { $0.restoreTracks() } }.disabled(model.takePhase.isBusy)
             }
             switch model.separation {
-            case .working(let value):
-                ProgressView(value: value).frame(width: 90)
-                Text(L("separation.working", Int(value * 100))).monospacedDigit().foregroundStyle(.secondary).fixedSize()
-                Button(L("button.cancel")) { model.cancelSeparation() }
+            case .working(let value): progress("separation.working", value)
+            case .downloading(let value): progress("music.downloading", value)
+            case .improving(let value): progress("music.working", value)
+            case .findingSpeakers(let value): progress("speakers.working", value)
             case .failed(let message):
                 Text(message).foregroundStyle(.red).lineLimit(1).help(message)
                 button
@@ -93,9 +130,32 @@ struct SeparationControl: View {
         } message: {
             Text(L("separation.message", Int64(model.separationBytes).formatted(.byteCount(style: .file))))
         }
+        .alert(L("speakers.title"), isPresented: $model.asksToDivideVoice) {
+            Button(L("speakers.download")) { model.divideVoice() }.keyboardShortcut(.defaultAction)
+            Button(L("button.cancel"), role: .cancel) {}
+        } message: {
+            Text(L("speakers.message", Int64(SpeakerFinder.downloadBytes).formatted(.byteCount(style: .file))))
+        }
+        .alert(L("music.title"), isPresented: $model.asksToImproveMusic) {
+            Button(L(model.musicModel.isInstalled() ? "music.confirm" : "music.download")) { model.improveMusic() }.keyboardShortcut(.defaultAction)
+            Button(L("button.cancel"), role: .cancel) {}
+        } message: {
+            let size = Int64(model.fineMusicBytes).formatted(.byteCount(style: .file))
+            Text(L("music.message", size) + (model.musicModel.isInstalled() ? "" : "\n\n" + L("music.message.download", Int64(MusicImprover.downloadBytes).formatted(.byteCount(style: .file)))))
+        }
+    }
+
+    @ViewBuilder private func progress(_ text: String, _ value: Double) -> some View {
+        ProgressView(value: value).frame(width: 90)
+        Text(L(text, Int(value * 100))).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+        Button(L("button.cancel")) { model.cancelSeparation() }
     }
 
     @ViewBuilder private var button: some View {
+        if model.isSplit {
+            CommandButton(command: .divideVoice, model: model, title: model.isDivided ? L("speakers.undo") : nil)
+            CommandButton(command: .improveMusic, model: model, title: model.hasFineMusic ? L("music.undo") : nil)
+        }
         if model.currentTrack != nil {
             CommandButton(command: .separate, model: model, title: model.isSplit ? L("track.join") : nil)
         }

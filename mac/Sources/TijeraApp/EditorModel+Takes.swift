@@ -35,8 +35,8 @@ extension EditorModel {
     var canRecord: Bool {
         guard markedRange != nil, !isSeparating, missingVoices.isEmpty, let track = currentTrack else { return false }
         return switch track.id {
-        case .original, .voice: true
-        case .music, .background: false
+        case .original, .voice, .speaker: true
+        case .music, .background, .fineMusic, .fineBackground: false
         }
     }
 
@@ -174,7 +174,7 @@ extension EditorModel {
 
     /// Cómo de alto se habla cerca del tramo o, si ahí no se habla, en todo el vídeo.
     private func voiceLevel(around target: (track: TrackSource, range: TimeRange)) -> Float? {
-        let envelope = trackEnvelopes[target.track] ?? envelope
+        let envelope = envelope(of: target.track) ?? envelope
         return envelope?.speechLevel(in: TimeRange(start: target.range.start - 5, end: target.range.end + 5)) ?? envelope?.speechLevel()
     }
 

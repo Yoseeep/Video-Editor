@@ -17,7 +17,7 @@ for model in "$root/Models/"*.mlpackage; do xcrun coremlcompiler compile "$model
 cp "$root/Models/"LICENCIA* "$app/Contents/Resources/Models/"
 # Lo que enseña «Acerca de Tijera».
 cat > "$app/Contents/Resources/Credits.html" <<HTML
-<meta charset="utf-8"><div style="font: 11px -apple-system; text-align: center">TIGER-DnR<br>Mohan Xu, Kai Li, Guo Chen, Xiaolin Hu<br><a href="https://huggingface.co/JusperLee/TIGER-DnR">Apache 2.0</a></div>
+<meta charset="utf-8"><div style="font: 11px -apple-system; text-align: center">TIGER-DnR (Mohan Xu, Kai Li, Guo Chen, Xiaolin Hu), <a href="https://huggingface.co/JusperLee/TIGER-DnR">Apache 2.0</a><br>FluidAudio, <a href="https://github.com/FluidInference/FluidAudio">Apache 2.0</a><br>pyannote Community-1, <a href="https://huggingface.co/pyannote/speaker-diarization-community-1">CC BY 4.0</a><br>HTDemucs, <a href="https://github.com/facebookresearch/demucs">MIT</a></div>
 HTML
 [ "$(ls -d "$app/Contents/Resources/Models/"*.mlmodelc | wc -l)" -eq 3 ] || { echo "Faltan los modelos de sonido"; exit 1; }
 cat > "$app/Contents/Info.plist" <<PLIST

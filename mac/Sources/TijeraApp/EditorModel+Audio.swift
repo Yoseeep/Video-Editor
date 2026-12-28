@@ -4,9 +4,43 @@ import TijeraMedia
 
 typealias SeparateVoice = @Sendable (AVAsset, Int32, URL, @escaping @Sendable (Double) -> Void) async throws -> [TrackSource]
 
+/// El modelo que mejora la música, que se descarga aparte.
+struct MusicModel: Sendable {
+    var isInstalled: @Sendable () -> Bool
+    var install: @Sendable (_ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
+    /// Devuelve `false` si no hay música.
+    var improve: @Sendable (AVAsset, Int32, URL, @escaping @Sendable (Double) -> Void) async throws -> Bool
+}
+
+extension MusicModel {
+    init(folder: URL) {
+        isInstalled = { MusicImprover.isInstalled(in: folder) }
+        install = { try await MusicImprover.install(into: folder, progress: $0) }
+        improve = { try await MusicImprover.improve($0, trackID: $1, in: $2, models: folder, progress: $3) }
+    }
+}
+
+/// Los modelos que dicen quién habla, que se descargan aparte.
+struct SpeakerModel: Sendable {
+    var isInstalled: @Sendable () -> Bool
+    var install: @Sendable (_ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
+    var turns: @Sendable (_ voice: URL, _ progress: @escaping @Sendable (Double) -> Void) async throws -> [SpeakerTurn]
+}
+
+extension SpeakerModel {
+    init(folder: URL) {
+        isInstalled = { SpeakerFinder.isInstalled(in: folder) }
+        install = { try await SpeakerFinder.install(into: folder, progress: $0) }
+        turns = { try await SpeakerFinder.turns(in: $0, models: folder, progress: $1) }
+    }
+}
+
 enum SeparationPhase: Equatable {
     case idle
     case working(Double)
+    case downloading(Double)
+    case improving(Double)
+    case findingSpeakers(Double)
     case failed(String)
 }
 
@@ -21,7 +55,15 @@ extension EditorModel {
     var currentTrack: AudioTrack? { visibleTracks.first { $0.id == activeTrack } ?? visibleTracks.first }
 
     var isSplit: Bool { currentTrack.map { audio?.isSplit($0.id.number) == true } ?? false }
-    var isSeparating: Bool { if case .working = separation { true } else { false } }
+    var isSeparating: Bool { switch separation { case .working, .downloading, .improving, .findingSpeakers: true; case .idle, .failed: false } }
+    var hasFineMusic: Bool { currentTrack.map { audio?.hasFineMusic($0.id.number) == true } ?? false }
+
+    var isDivided: Bool { currentTrack.map { audio?.isDivided($0.id.number) == true } ?? false }
+
+    /// Las pistas de cada persona comparten la onda de la voz.
+    func envelope(of source: TrackSource) -> LevelEnvelope? {
+        if case .speaker(let id, _) = source { trackEnvelopes[.voice(id)] } else { trackEnvelopes[source] }
+    }
 
     /// El tramo marcado ya está borrado en la pista elegida.
     var isMarkErased: Bool { markedRange.map { currentTrack?.isErased($0) == true } ?? false }
@@ -29,11 +71,13 @@ extension EditorModel {
     func name(of source: TrackSource) -> String {
         let numbers = Set(audio?.tracks.map(\.id.number) ?? []).sorted()
         let number = numbers.count > 1 ? " \((numbers.firstIndex(of: source.number) ?? 0) + 1)" : ""
+        if let given = audio?[source]?.name { return given }
         return switch source {
         case .original: L("track.original") + number
         case .voice: L("track.voice") + number
-        case .music: L("track.music") + number
-        case .background: L("track.background") + number
+        case .speaker(_, let person): L("track.speaker", person + 1) + (number.isEmpty ? "" : " (\(L("track.voice"))\(number))")
+        case .music, .fineMusic: L("track.music") + number
+        case .background, .fineBackground: L("track.background") + number
         }
     }
 
@@ -125,12 +169,110 @@ extension EditorModel {
                 separation = .idle
                 if numbers.allSatisfy({ audio?.isSplit($0) == true }) {
                     // Los archivos se habían perdido o eran de una versión anterior: ya se puede oír lo editado.
-                    amendAudio { edit in for number in numbers { edit.setMusic(found.contains(.music(number)), in: number) } }
+                    amendAudio { edit in for number in numbers { edit.setFineMusic(false, in: number); edit.setMusic(found.contains(.music(number)), in: number) } }
                     voicesChanged()
                     rebuildPreview()
                 } else {
                     editAudio { edit in for number in numbers { edit.split(number); edit.setMusic(found.contains(.music(number)), in: number) } }
                 }
+            } catch {
+                if !Task.isCancelled { separation = .failed(describe(error)) }
+            }
+        }
+    }
+
+    // MARK: Dividir por persona
+
+    /// Una pista para cada persona, o de nuevo una sola voz.
+    func toggleDivision() {
+        guard let number = currentTrack?.id.number, isSplit else { return }
+        if isDivided {
+            editAudio { $0.unite(number) }
+        } else if speakerModel.isInstalled() {
+            divideVoice()
+        } else {
+            asksToDivideVoice = true
+        }
+    }
+
+    /// Descarga los modelos si hace falta. Mientras tanto se puede seguir editando.
+    func divideVoice() {
+        guard phase == .ready, isSplit, !isDivided, !isSeparating, let number = currentTrack?.id.number,
+              let voice = audioFolder?.appending(path: TrackSource.voice(number).file!) else { return }
+        separation = speakerModel.isInstalled() ? .findingSpeakers(0) : .downloading(0)
+        let duration = review.duration
+        separationTask = Task {
+            do {
+                if !speakerModel.isInstalled() {
+                    try await speakerModel.install { [weak self] value in
+                        Task { @MainActor in if case .downloading = self?.separation { self?.separation = .downloading(value) } }
+                    }
+                    try Task.checkCancellation()
+                    separation = .findingSpeakers(0)
+                }
+                let turns = try await speakerModel.turns(voice) { [weak self] value in
+                    Task { @MainActor in if case .findingSpeakers = self?.separation { self?.separation = .findingSpeakers(value) } }
+                }.arranged(duration: duration)
+                try Task.checkCancellation()
+                let people = Set(turns.map(\.speaker)).count
+                guard people > 1 else { separation = .failed(L(people == 1 ? "error.oneSpeaker" : "error.noSpeaker")); return }
+                separation = .idle
+                editAudio { $0.divide(number, by: turns) }
+            } catch {
+                if !Task.isCancelled { separation = .failed(describe(error)) }
+            }
+        }
+    }
+
+    /// Sin nombre, vuelve a «Persona 1».
+    func rename(_ source: TrackSource, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name != self.name(of: source) else { return }
+        editAudio { $0.update(source) { $0.name = name.isEmpty ? nil : name } }
+    }
+
+    // MARK: Mejorar la música
+
+    /// Lo que ocupará mientras se guarde el trabajo.
+    var fineMusicBytes: Int { MusicImprover.estimatedBytes(duration: review.duration) }
+
+    /// Cambia la música y el ambiente por los mejorados, o vuelve a los de antes.
+    func toggleFineMusic() {
+        guard let number = currentTrack?.id.number, isSplit else { return }
+        if hasFineMusic {
+            let hadMusic = hasFile(for: .music(number))
+            editAudio { $0.setFineMusic(false, in: number); $0.setMusic(hadMusic, in: number) }
+        } else if [TrackSource.fineMusic(number), .fineBackground(number)].allSatisfy({ hasFile(for: $0) && trackEnvelopes[$0] != nil }) {
+            editAudio { $0.setFineMusic(true, in: number) }
+        } else {
+            asksToImproveMusic = true
+        }
+    }
+
+    /// Descarga el modelo si hace falta. Mientras tanto se puede seguir editando.
+    func improveMusic() {
+        guard phase == .ready, isSplit, !isSeparating, let number = currentTrack?.id.number, let asset, let folder = audioFolder else { return }
+        separation = musicModel.isInstalled() ? .improving(0) : .downloading(0)
+        separationTask = Task {
+            do {
+                if !musicModel.isInstalled() {
+                    try await musicModel.install { [weak self] value in
+                        Task { @MainActor in if case .downloading = self?.separation { self?.separation = .downloading(value) } }
+                    }
+                    try Task.checkCancellation()
+                    separation = .improving(0)
+                }
+                let found = try await musicModel.improve(asset, number, folder) { [weak self] value in
+                    Task { @MainActor in if case .improving = self?.separation { self?.separation = .improving(value) } }
+                }
+                guard found else {
+                    if !Task.isCancelled { separation = .failed(L("error.noMusic")) }
+                    return
+                }
+                for source in [TrackSource.fineMusic(number), .fineBackground(number)] { try await loadEnvelope(of: source) }
+                try Task.checkCancellation()
+                separation = .idle
+                editAudio { $0.setFineMusic(true, in: number) }
             } catch {
                 if !Task.isCancelled { separation = .failed(describe(error)) }
             }
@@ -171,6 +313,7 @@ extension EditorModel {
 
     func loadEnvelope(of source: TrackSource) async throws {
         guard let asset, let audioFolder else { return }
+        if case .speaker(let id, _) = source { return try await loadEnvelope(of: .voice(id)) }
         if let file = source.file {
             trackEnvelopes[source] = try await AudioAnalyzer.envelope(of: AVURLAsset(url: audioFolder.appending(path: file))) { _ in }
         } else {
