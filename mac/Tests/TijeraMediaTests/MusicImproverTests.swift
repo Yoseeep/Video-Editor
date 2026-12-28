@@ -35,8 +35,12 @@ import TijeraCore
         let scene = try await Scene(channels: channels)
         #expect(try await MusicImprover.improve(scene.asset, trackID: scene.id, in: scene.folder, network: { Self.lowIsMusic }) { _ in })
         let music = try await scene.heard(.fineMusic(scene.id)), rest = try await scene.heard(.fineBackground(scene.id))
-        #expect(abs(Sounds.tone(300, in: music, 2, 8) + 20) < 1 && Sounds.tone(6_000, in: music, 2, 8) < -50)
-        #expect(abs(Sounds.tone(6_000, in: rest, 2, 8) + 20) < 1 && Sounds.tone(300, in: rest, 2, 8) < -45)
+        // Al oír dos canales en uno, los dos se suman: se compara con cómo suena así el original.
+        let whole = try await Sounds.heard(in: scene.asset)
+        #expect(abs(Sounds.tone(300, in: music, 2, 8) - Sounds.tone(300, in: whole, 2, 8)) < 0.5)
+        #expect(abs(Sounds.tone(6_000, in: rest, 2, 8) - Sounds.tone(6_000, in: whole, 2, 8)) < 0.5)
+        #expect(Sounds.tone(6_000, in: music, 2, 8) < -50)
+        #expect(Sounds.tone(300, in: rest, 2, 8) < -45)
         #expect(abs(Double(music.count) / 48_000 - 10) < 0.05 && abs(Double(rest.count) / 48_000 - 10) < 0.05)
         #expect(try Set(FileManager.default.contentsOfDirectory(atPath: scene.folder.path)) == Set([TrackSource.background(scene.id), .fineMusic(scene.id), .fineBackground(scene.id)].map { $0.file! }))
     }

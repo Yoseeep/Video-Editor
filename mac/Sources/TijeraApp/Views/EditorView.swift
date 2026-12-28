@@ -169,16 +169,20 @@ struct EditorView: View {
     @ViewBuilder private var timeline: some View {
         if model.showsTracks {
             let height = TimelineNSView.height(lanes: model.visibleTracks.count)
-            ScrollView {
-                HStack(spacing: 8) {
-                    TrackHeaders(model: model).frame(width: 176).disabled(model.takePhase.isBusy)
-                    TimelineView(model: model, geometry: $geometry)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    HStack(spacing: 8) {
+                        TrackHeaders(model: model).frame(width: 176).disabled(model.takePhase.isBusy)
+                        TimelineView(model: model, geometry: $geometry)
+                    }
+                    .frame(height: height)
                 }
-                .frame(height: height)
+                // Al cambiar de pista con el teclado, se ve la elegida.
+                .onChange(of: model.currentTrack?.id) { _, id in withAnimation { scroll.scrollTo(id) } }
             }
-            .scrollDisabled(model.visibleTracks.count <= 2)
-            // Caben dos sin quitarle sitio al vídeo.
-            .frame(height: min(height, TimelineNSView.height(lanes: 2) + (model.visibleTracks.count > 2 ? 24 : 0)))
+            .scrollDisabled(model.visibleTracks.count <= 3)
+            // Caben la voz, la música y el ambiente sin quitarle mucho sitio al vídeo. Si hay más, asoma la siguiente.
+            .frame(height: min(height, TimelineNSView.height(lanes: 3) + (model.visibleTracks.count > 3 ? 24 : 0)))
         } else {
             TimelineView(model: model, geometry: $geometry).frame(height: 110)
         }

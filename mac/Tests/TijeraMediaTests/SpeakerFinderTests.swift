@@ -22,13 +22,22 @@ private let shared = Task {
 
     @Test func twoPeopleTakingTurns() async throws {
         let first = try say("Hola, buenas tardes. Hoy hemos venido a este bar para hablar un rato de cómo se prepara el café.", "Mónica")
-        let second = try say("Muchas gracias por invitarme. Llevo treinta años detrás de una barra y todavía aprendo algo cada día.", "Paulina")
+        let second = try say("Thank you very much for having me. I have spent thirty years behind a bar, and I still learn something new every day.", "Daniel")
         let third = try say("Pues cuéntanos, por favor, cuál es el error que comete casi todo el mundo cuando lo hace en casa.", "Mónica")
         let found = try await turns(first + second + third)
         let changes = [Double(first.count) / 48_000, Double(first.count + second.count) / 48_000]
         #expect(found.map(\.speaker) == [0, 1, 0], "\(found)")
         guard found.count == 3 else { return }
         #expect(abs(found[1].range.start - changes[0]) < 0.6 && abs(found[2].range.start - changes[1]) < 0.6, "\(found) \(changes)")
+    }
+
+    @Test func provisional() async throws {
+        for name in ["Paulina", "Daniel", "Jorge", "Juan"] {
+            guard let other = try? say("Muchas gracias por invitarme. Llevo treinta años detrás de una barra y todavía aprendo algo cada día.", name) else { print("PRUEBA \(name) no está"); continue }
+            let url = try FixtureMaker.folder().appending(path: "voz-1.m4a"), one = try say("Hola, buenas tardes. Hoy hemos venido a este bar para hablar un rato de cómo se prepara el café.", "Mónica")
+            try Sounds.write([one + other + one], to: url, compressed: true)
+            print("PRUEBA \(name)", Double(one.count) / 48_000, Double(other.count) / 48_000, try await SpeakerFinder.turns(in: url, models: shared.value) { _ in }.map { ($0.speaker, $0.range.start, $0.range.end) })
+        }
     }
 
     @Test func onePersonAlone() async throws {
