@@ -26,7 +26,7 @@ import TijeraCore
     }
 
     /// Una red que da por música lo que está por debajo de 2.700 Hz.
-    private static let lowIsMusic: MusicExtractor.Extract = { spectrum, wave in
+    private static func lowIsMusic(_ spectrum: [Float], _ wave: [Float]) -> (spectrum: [Float], wave: [Float]) {
         let frames = MusicExtractor.frames, bins = MusicExtractor.bins
         return (spectrum.enumerated().map { $0.offset / frames % bins < 250 ? $0.element : 0 }, wave.map { _ in 0 })
     }
@@ -43,8 +43,7 @@ import TijeraCore
 
     @Test func withoutMusicNothingChanges() async throws {
         let scene = try await Scene()
-        let nothing: MusicExtractor.Extract = { spectrum, wave in (spectrum.map { _ in 0 }, wave.map { _ in 0 }) }
-        #expect(try await !MusicImprover.improve(scene.asset, trackID: scene.id, in: scene.folder, network: { nothing }) { _ in })
+        #expect(try await !MusicImprover.improve(scene.asset, trackID: scene.id, in: scene.folder, network: { { spectrum, wave in (spectrum.map { _ in 0 }, wave.map { _ in 0 }) } }) { _ in })
         #expect(try FileManager.default.contentsOfDirectory(atPath: scene.folder.path) == [TrackSource.background(scene.id).file!])
     }
 
