@@ -23,7 +23,7 @@ class Music(nn.Module):
         n, skips, skipt, long, longt = self.n, [], [], [], []
         for i, encode in enumerate(n.encoder):
             long.append(int(x.shape[-1])); longt.append(int(xt.shape[-1])); xt = n.tencoder[i](xt); skipt.append(xt); x = encode(x, None)
-            if i == 0: x = x + n.freq_emb_scale * n.freq_emb.weight.t()[None, :, :, None] * n.freq_emb.scale
+            if i == 0: x = x + n.freq_emb_scale * n.freq_emb.weight.t()[None, :, :, None]
             skips.append(x)
         c, f = int(x.shape[1]), int(x.shape[2])
         x = n.channel_upsampler(x.reshape(1, c, -1)).reshape(1, n.bottom_channels, f, -1); xt = n.channel_upsampler_t(xt)
