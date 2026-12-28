@@ -64,8 +64,8 @@ private enum Room {
     func fill(_ dry: [Float]) -> [Float] {
         var echoes: [(delay: Int, gain: Float)] = [(1_900, 0.35), (3_700, 0.245), (6_100, 0.17), (9_500, 0.12), (14_000, 0.084)]
         if self == .furnished {
-            // Se apaga 60 dB en 0,35 s y suma un 35 % del sonido directo.
-            let tail = (384..<16_800).map { ($0, Float.random(in: -1...1) * pow(10, -3 * Float($0) / 16_800)) }
+            // Se apaga 60 dB en 0,35 s y suma un 35 % del sonido directo. Con 800 rebotes ya no se distinguen sueltos.
+            let tail = (0..<800).map { _ in Int.random(in: 384..<16_800) }.map { ($0, Float.random(in: -1...1) * pow(10, -3 * Float($0) / 16_800)) }
             let power = tail.reduce(Float(0)) { $0 + $1.1 * $1.1 }.squareRoot()
             echoes = tail.map { (delay: $0.0, gain: $0.1 * 0.35 / power) }
         }

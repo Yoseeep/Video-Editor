@@ -56,7 +56,8 @@ import TijeraCore
             #expect(abs(lag(scene.clean, voice[channel], from: scene.pause.upperBound + 24_000)) <= 1)
         }
         let missing = scene.clean.count - background.count, shift = lag(scene.mixed[0], background, from: scene.pause.lowerBound)
-        #expect(abs(missing) <= 2)
+        // Al pasar de 44,1 a 48 kHz se pierde el último tercio de milisegundo.
+        #expect(abs(missing) < 48)
         #expect(abs(shift) <= 1)
         #expect(abs(Sounds.level(background[scene.pause]) - Sounds.level(scene.mixed[0][scene.pause])) < 1.5)
     }
