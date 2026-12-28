@@ -7,6 +7,8 @@ public enum MusicImprover {
     public static let downloadBytes = 0
     static let downloadURL = URL(string: "https://github.com/Yoseeep/Video-Editor/releases/download/music-1/musica.zip")!
     static let sha256 = ""
+    /// Si el modelo está ya en su sitio de descarga. Mientras no lo esté, la app no lo ofrece.
+    public static var isPublished: Bool { !sha256.isEmpty }
 
     private static let name = "musica.mlmodelc"
     private static let chunk = 16_384

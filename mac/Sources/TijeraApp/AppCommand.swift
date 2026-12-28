@@ -1,4 +1,5 @@
 import SwiftUI
+import TijeraMedia
 
 /// Una pulsación de teclado. Los símbolos se escriben igual en todos los idiomas.
 struct KeyStroke: Hashable {
@@ -64,6 +65,9 @@ enum AppCommand: String, CaseIterable, Identifiable {
         }
         return (key.shift ? "⇧" : "") + (key.command ? "⌘" : "") + name
     }
+
+    /// Las que se enseñan en los menús y en la lista de atajos.
+    static let offered = allCases.filter { $0 != .improveMusic || MusicImprover.isPublished }
 
     static func matching(characters: String, command: Bool = false, shift: Bool = false) -> AppCommand? {
         guard var character = characters.lowercased().first else { return nil }

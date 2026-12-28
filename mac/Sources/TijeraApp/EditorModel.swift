@@ -421,7 +421,7 @@ final class EditorModel {
         // Sin los archivos, la misma tecla los vuelve a hacer.
         case .separate: currentTrack != nil && !isSeparating
         case .divideVoice: isSplit && !isSeparating && missingVoices.isEmpty
-        case .improveMusic: isSplit && !isSeparating && missingVoices.isEmpty
+        case .improveMusic: musicModel.isOffered && isSplit && !isSeparating && missingVoices.isEmpty
         case .nextTrack, .removeTrack: visibleTracks.count > 1
         case .soloTrack, .muteTrack: showsTracks
         case .eraseInTrack: markedRange != nil && currentTrack != nil

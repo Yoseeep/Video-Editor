@@ -156,7 +156,7 @@ struct SeparationControl: View {
             Text(L("separation.needed")).foregroundStyle(.orange).lineLimit(1).help(L("separation.needed"))
         } else if model.isSplit {
             CommandButton(command: .divideVoice, model: model, title: model.isDivided ? L("speakers.undo") : nil)
-            CommandButton(command: .improveMusic, model: model, title: model.hasFineMusic ? L("music.undo") : nil)
+            if model.musicModel.isOffered { CommandButton(command: .improveMusic, model: model, title: model.hasFineMusic ? L("music.undo") : nil) }
         }
         if model.currentTrack != nil {
             CommandButton(command: .separate, model: model, title: model.separationTitle)

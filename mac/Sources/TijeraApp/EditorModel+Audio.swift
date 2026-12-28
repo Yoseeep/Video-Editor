@@ -6,6 +6,7 @@ typealias SeparateVoice = @Sendable (AVAsset, Int32, URL, @escaping @Sendable (D
 
 /// El modelo que mejora la música, que se descarga aparte.
 struct MusicModel: Sendable {
+    var isOffered = true
     var isInstalled: @Sendable () -> Bool
     var install: @Sendable (_ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
     /// Devuelve `false` si no hay música.
@@ -14,6 +15,7 @@ struct MusicModel: Sendable {
 
 extension MusicModel {
     init(folder: URL) {
+        isOffered = MusicImprover.isPublished
         isInstalled = { MusicImprover.isInstalled(in: folder) }
         install = { try await MusicImprover.install(into: folder, progress: $0) }
         improve = { try await MusicImprover.improve($0, trackID: $1, in: $2, models: folder, progress: $3) }
