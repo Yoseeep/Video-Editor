@@ -37,7 +37,7 @@ public final class ProjectStore: Sendable {
     }
 
     /// Cómo empiezan los archivos que la app crea junto al trabajo.
-    private static let generated = ["convertido-", "separando-", "voz-", "fondo-", "toma-"]
+    private static let generated = ["convertido-", "separando-", "voz-", "musica-", "ambiente-", "fondo-", "toma-"]
 
     /// Borra las conversiones, separaciones y tomas que quedaron a medias o ya no se usan. Un trabajo dañado no se toca.
     public func sweep() {

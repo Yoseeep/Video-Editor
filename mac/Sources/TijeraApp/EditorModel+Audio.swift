@@ -2,7 +2,7 @@ import AVFoundation
 import TijeraCore
 import TijeraMedia
 
-typealias SeparateVoice = @Sendable (AVAsset, Int32, URL, @escaping @Sendable (Double) -> Void) async throws -> Void
+typealias SeparateVoice = @Sendable (AVAsset, Int32, URL, @escaping @Sendable (Double) -> Void) async throws -> [TrackSource]
 
 enum SeparationPhase: Equatable {
     case idle
@@ -32,6 +32,7 @@ extension EditorModel {
         return switch source {
         case .original: L("track.original") + number
         case .voice: L("track.voice") + number
+        case .music: L("track.music") + number
         case .background: L("track.background") + number
         }
     }
@@ -88,9 +89,10 @@ extension EditorModel {
         guard let number = currentTrack?.id.number else { return }
         if isSplit {
             editAudio { $0.join(number) }
-        } else if hasFiles(for: number), trackEnvelopes[.voice(number)] != nil {
+        } else if [TrackSource.voice(number), .background(number)].allSatisfy(hasFile), trackEnvelopes[.voice(number)] != nil {
             // Ya se había separado antes: no hay que repetirlo.
-            editAudio { $0.split(number) }
+            let hasMusic = hasFile(for: .music(number))
+            editAudio { $0.split(number); $0.setMusic(hasMusic, in: number) }
         } else {
             asksToSeparate = true
         }
@@ -111,20 +113,23 @@ extension EditorModel {
             await previous?.value
             guard !Task.isCancelled else { return }
             do {
+                var found: Set<TrackSource> = []
                 for number in numbers {
-                    try await separateVoice(asset, number, folder) { [weak self] value in
+                    let sources = try await separateVoice(asset, number, folder) { [weak self] value in
                         Task { @MainActor in if case .working = self?.separation { self?.separation = .working(value) } }
                     }
-                    for source in [TrackSource.voice(number), .background(number)] { try await loadEnvelope(of: source) }
+                    for source in sources { try await loadEnvelope(of: source) }
+                    found.formUnion(sources)
                 }
                 try Task.checkCancellation()
                 separation = .idle
                 if numbers.allSatisfy({ audio?.isSplit($0) == true }) {
-                    // Los archivos se habían perdido: ya se puede oír lo editado.
+                    // Los archivos se habían perdido o eran de una versión anterior: ya se puede oír lo editado.
+                    amendAudio { edit in for number in numbers { edit.setMusic(found.contains(.music(number)), in: number) } }
                     voicesChanged()
                     rebuildPreview()
                 } else {
-                    editAudio { edit in numbers.forEach { edit.split($0) } }
+                    editAudio { edit in for number in numbers { edit.split(number); edit.setMusic(found.contains(.music(number)), in: number) } }
                 }
             } catch {
                 if !Task.isCancelled { separation = .failed(describe(error)) }
@@ -156,12 +161,12 @@ extension EditorModel {
 
     /// Pistas separadas cuyos archivos ya no están.
     var missingVoices: [Int32] {
-        Set(audio?.tracks.filter { $0.id.file != nil }.map(\.id.number) ?? []).filter { !hasFiles(for: $0) }.sorted()
+        Set(audio?.tracks.map(\.id).filter { $0.file != nil && !hasFile(for: $0) }.map(\.number) ?? []).sorted()
     }
 
-    private func hasFiles(for number: Int32) -> Bool {
-        guard let audioFolder else { return false }
-        return [TrackSource.voice(number), .background(number)].allSatisfy { FileManager.default.fileExists(atPath: audioFolder.appending(path: $0.file!).path) }
+    private func hasFile(for source: TrackSource) -> Bool {
+        guard let audioFolder, let file = source.file else { return false }
+        return FileManager.default.fileExists(atPath: audioFolder.appending(path: file).path)
     }
 
     func loadEnvelope(of source: TrackSource) async throws {

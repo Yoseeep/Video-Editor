@@ -2,8 +2,13 @@ import CoreML
 import Foundation
 import TijeraCore
 
+/// Da los pesos de la música y del ambiente, en ese orden, para `SoundSplitter`.
+protocol Sorter {
+    func weigh(_ spectrum: [Float], isCancelled: () -> Bool) throws -> [[Float]]
+}
+
 /// Dice qué parte de cada frecuencia es música y cuál ambiente, con el modelo TIGER-DnR que va dentro de la app.
-final class SoundSorter {
+final class SoundSorter: Sorter {
     /// Los tres trozos del modelo. El del medio se repite.
     private static let names = ["tipos-entrada", "tipos-vuelta", "tipos-salida"], turns = 8
 
@@ -26,7 +31,7 @@ final class SoundSorter {
     }
 
     /// Los pesos de la música y del ambiente. Lo que falta hasta 1 es voz.
-    func weigh(_ spectrum: [Float], isCancelled: () -> Bool = { false }) throws -> [[Float]] {
+    func weigh(_ spectrum: [Float], isCancelled: () -> Bool) throws -> [[Float]] {
         let bins = SoundSplitter.bins, frames = SoundSplitter.frames
         let mix = MLMultiArray(MLShapedArray(scalars: spectrum, shape: [1, 2, bins, frames]))
         let start = try run(first, ["mix": mix], "start")

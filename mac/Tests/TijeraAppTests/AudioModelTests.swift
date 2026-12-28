@@ -10,13 +10,21 @@ import TijeraMedia
 private func r(_ a: Double, _ b: Double) -> TimeRange { TimeRange(start: a, end: b) }
 
 /// Una separación simulada: la voz (1000 Hz) calla en 1–2 y 5–8; el fondo (3000 Hz) suena siempre.
-private func fakeSeparation(_ asset: AVAsset, _ id: Int32, _ folder: URL, _ progress: @Sendable (Double) -> Void) async throws {
+private func fakeSeparation(_ asset: AVAsset, _ id: Int32, _ folder: URL, _ progress: @Sendable (Double) -> Void) async throws -> [TrackSource] {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     var voice = Sounds.tone(1_000, 10)
     for range in [48_000..<96_000, 240_000..<384_000] { for index in range { voice[index] = 0 } }
     try Sounds.write([voice], to: folder.appending(path: "voz-\(id).m4a"), compressed: true)
-    try Sounds.write([Sounds.tone(3_000, 10)], to: folder.appending(path: "fondo-limpio-\(id).m4a"), compressed: true)
+    try Sounds.write([Sounds.tone(3_000, 10)], to: folder.appending(path: "ambiente-\(id).m4a"), compressed: true)
     progress(1)
+    return [.voice(id), .background(id)]
+}
+
+/// Lo mismo, con música (2000 Hz).
+private func fakeSeparationWithMusic(_ asset: AVAsset, _ id: Int32, _ folder: URL, _ progress: @Sendable (Double) -> Void) async throws -> [TrackSource] {
+    _ = try await fakeSeparation(asset, id, folder, progress)
+    try Sounds.write([Sounds.tone(2_000, 10)], to: folder.appending(path: "musica-\(id).m4a"), compressed: true)
+    return [.voice(id), .music(id), .background(id)]
 }
 
 private actor Calls {
@@ -171,11 +179,53 @@ private actor Calls {
         await model.close()
         store.sweep()
         let calls = Calls()
-        let other = self.model { asset, id, folder, progress in await calls.add(); try await fakeSeparation(asset, id, folder, progress) }
+        let other = self.model { asset, id, folder, progress in await calls.add(); return try await fakeSeparation(asset, id, folder, progress) }
         await other.open(url)
         await other.settle()
         #expect(other.audio?[.background(id)]?.volume == 0.5 && other.trackEnvelopes.count == 2 && other.isEnabled(.export))
         #expect(await calls.count == 0)
+    }
+
+    @Test func musicHasItsOwnTrack() async throws {
+        let (model, _) = try await opened(fakeSeparationWithMusic)
+        model.separate()
+        await model.settleSeparation()
+        await model.settle()
+        let id = try #require(model.currentTrack).id.number
+        #expect(model.visibleTracks.map(\.id) == [.voice(id), .music(id), .background(id)] && model.trackEnvelopes.count == 3)
+        #expect(Set(model.visibleTracks.map { model.name(of: $0.id) }).count == 3)
+        model.toggleMute(.music(id))
+        let sound = try await heard(model)
+        #expect(Sounds.tone(2_000, in: sound, 3, 4) < -60 && Sounds.tone(1_000, in: sound, 3, 4) > -14 && Sounds.tone(3_000, in: sound, 3, 4) > -14)
+        // Solo se regraba la voz.
+        model.markedRange = r(3, 4)
+        for (source, records) in [(TrackSource.voice(id), true), (.music(id), false), (.background(id), false)] {
+            model.activeTrack = source
+            #expect(model.canRecord == records)
+        }
+        // Volver al original y separar otra vez no pierde la música ni repite el trabajo.
+        model.perform(.separate)
+        #expect(!model.showsTracks)
+        model.perform(.separate)
+        #expect(model.visibleTracks.count == 3 && !model.asksToSeparate)
+    }
+
+    /// Un trabajo de la versión anterior: el fondo llevaba la música dentro y su archivo se llamaba de otra manera.
+    @Test func oldProjectIsSeparatedAgainAndKeepsItsEdits() async throws {
+        let (model, url) = try await opened()
+        model.separate()
+        await model.settleSeparation()
+        let id = try #require(model.currentTrack).id.number, folder = try #require(model.audioFolder)
+        model.editAudio { $0.update(.background(id)) { $0.isMuted = true; $0.erase(r(3, 4)) } }
+        await model.close()
+        try FileManager.default.moveItem(at: folder.appending(path: "ambiente-\(id).m4a"), to: folder.appending(path: "fondo-limpio-\(id).m4a"))
+        let other = self.model(fakeSeparationWithMusic)
+        await other.open(url)
+        #expect(other.isSeparating)
+        await other.settleSeparation()
+        await other.settle()
+        for source in [TrackSource.music(id), .background(id)] { #expect(other.audio?[source]?.isMuted == true && other.audio?[source]?.erased == [r(3, 4)]) }
+        #expect(other.isEnabled(.export) && !other.isEnabled(.undo))
     }
 
     @Test func missingVoiceFileIsRebuilt() async throws {
@@ -200,6 +250,7 @@ private actor Calls {
         let (model, _) = try await opened { _, _, _, _ in
             started.continuation.yield()
             try await Task.sleep(for: .seconds(60))
+            return []
         }
         model.separate()
         for await _ in started.stream { break }

@@ -30,9 +30,9 @@ Si después cortas o recuperas algo, los subtítulos se recolocan solos y tus co
 
 ### Sonido
 
-1. Pulsa **V** para separar la voz del fondo. Cada una queda en su pista, y tu vídeo no se toca. Los trabajos con la voz separada ocupan unos 2,5 MB más por minuto.
+1. Pulsa **V** para separar el sonido en **Voz**, **Música** y **Ambiente**: murmullos, risas, golpes y ruidos. La música solo aparece si la hay, y tu vídeo no se toca. Se hace en tu Mac y puedes seguir editando mientras tanto. Los trabajos separados ocupan unos 4 MB más por minuto. Si la música llega con mucho eco, una parte se queda en Ambiente.
 2. Con **T** cambias de pista. **A** la deja sonar sola, **X** la silencia y su deslizador cambia el volumen.
-3. Marca un tramo y pulsa **⌫** para borrar solo el sonido de esa pista, por ejemplo un murmullo. El vídeo sigue igual de largo.
+3. Marca un tramo y pulsa **⌫** para borrar solo el sonido de esa pista, por ejemplo unas risas. El vídeo sigue igual de largo.
 4. Para corregir una palabra, marca el tramo y pulsa **R**. Tras una cuenta atrás, habla mientras ves el vídeo. Luego escuchas cómo queda y decides: **Return** la acepta, **R** la repite y **Esc** la descarta. Más adelante puedes quitarla marcando su tramo y pulsando **⇧R**. La primera vez, macOS pide permiso para usar el micrófono.
 
 La tecla **?** enseña todos los atajos.

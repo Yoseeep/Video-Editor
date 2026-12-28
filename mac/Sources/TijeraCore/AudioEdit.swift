@@ -2,10 +2,11 @@ import Foundation
 
 /// De dónde sale el sonido de una pista. El número es la pista del vídeo.
 public enum TrackSource: Codable, Hashable, Sendable {
-    case original(Int32), voice(Int32), background(Int32)
+    /// `background` es lo que no es ni la voz ni la música.
+    case original(Int32), voice(Int32), music(Int32), background(Int32)
 
     public var number: Int32 {
-        switch self { case .original(let id), .voice(let id), .background(let id): id }
+        switch self { case .original(let id), .voice(let id), .music(let id), .background(let id): id }
     }
 
     /// El archivo dentro de la carpeta del trabajo. El sonido original está en el propio vídeo.
@@ -13,8 +14,9 @@ public enum TrackSource: Codable, Hashable, Sendable {
         switch self {
         case .original: nil
         case .voice(let id): "voz-\(id).m4a"
-        // Las primeras versiones dejaban voz en «fondo-N.m4a». Con otro nombre, esos trabajos se separan de nuevo al abrirlos.
-        case .background(let id): "fondo-limpio-\(id).m4a"
+        case .music(let id): "musica-\(id).m4a"
+        // Las primeras versiones lo llamaban «fondo-…», con restos de voz y la música dentro. Con otro nombre, esos trabajos se separan de nuevo al abrirlos.
+        case .background(let id): "ambiente-\(id).m4a"
         }
     }
 }
@@ -151,11 +153,18 @@ public struct AudioEdit: Codable, Equatable, Sendable {
         tracks.replaceSubrange(index...index, with: [tracks[index].copy(as: .voice(id)), background])
     }
 
+    /// Pone o quita la pista de música de un sonido ya separado. Empieza con lo que se le hubiera hecho al fondo.
+    public mutating func setMusic(_ exists: Bool, in id: Int32) {
+        guard exists else { tracks.removeAll { $0.id == .music(id) }; return }
+        guard self[.music(id)] == nil, let index = tracks.firstIndex(where: { $0.id == .background(id) }) else { return }
+        tracks.insert(tracks[index].copy(as: .music(id)), at: index)
+    }
+
     /// Vuelve al sonido original, sin nada de lo cambiado.
     public mutating func join(_ id: Int32) {
         guard let index = tracks.firstIndex(where: { $0.id == .voice(id) }) else { return }
         tracks[index] = AudioTrack(.original(id))
-        tracks.removeAll { $0.id == .background(id) }
+        tracks.removeAll { $0.id == .background(id) || $0.id == .music(id) }
     }
 
     public mutating func update(_ id: TrackSource, _ change: (inout AudioTrack) -> Void) {
@@ -169,23 +178,24 @@ public struct AudioEdit: Codable, Equatable, Sendable {
         for index in tracks.indices { tracks[index].isRemoved = false }
     }
 
-    /// Las pistas que suenan. Si la voz y el fondo están igual, suena el original, que no ha perdido calidad.
+    /// Las pistas que suenan. Si la voz y lo demás están igual, suena el original, que no ha perdido calidad.
     public func audible(solo: TrackSource? = nil) -> [AudioTrack] {
         if let solo, var track = self[solo], !track.isRemoved {
             track.isMuted = false
             return [track]
         }
         return tracks.compactMap { track in
-            if case .background(let id) = track.id, original(id) != nil { return nil }
-            if case .voice(let id) = track.id, let original = original(id) { return original }
-            return track
+            guard let original = original(track.id.number) else { return track }
+            return track.id == .voice(track.id.number) ? original : nil
         }.filter { !$0.isMuted && !$0.isRemoved }
     }
 
+    /// El sonido original, si todo lo que se separó de él está igual.
     private func original(_ id: Int32) -> AudioTrack? {
-        guard let voice = self[.voice(id)], let background = self[.background(id)], voice.takes.isEmpty, background.takes.isEmpty else { return nil }
-        let original = voice.copy(as: .original(id))
-        return original == background.copy(as: .original(id)) ? original : nil
+        let parts = tracks.filter { $0.id.number == id }
+        guard isSplit(id), parts.allSatisfy(\.takes.isEmpty) else { return nil }
+        let originals = parts.map { $0.copy(as: .original(id)) }
+        return originals.allSatisfy { $0 == originals[0] } ? originals[0] : nil
     }
 }
 

@@ -67,11 +67,38 @@ private func take(_ a: Double, _ b: Double, length: Double? = nil) -> Take { Tak
 
     @Test func joinForgetsVoiceAndBackground() {
         var edit = split
-        #expect(edit.files == ["voz-2.m4a", "fondo-limpio-2.m4a"])
+        edit.setMusic(true, in: 2)
+        #expect(edit.files == ["voz-2.m4a", "musica-2.m4a", "ambiente-2.m4a"])
         edit.update(.voice(2)) { $0.add(take(1, 2)) }
         #expect(edit.files.contains("toma-1.m4a"))
         edit.join(2)
         #expect(edit == AudioEdit(originals: [2]) && edit.files.isEmpty)
+    }
+
+    @Test func musicStartsLikeTheRestOfTheBackground() {
+        var edit = split
+        edit.update(.voice(2)) { $0.volume = 0.5 }
+        edit.update(.background(2)) { $0.isMuted = true; $0.erase(r(3, 4)) }
+        edit.setMusic(true, in: 2)
+        #expect(edit.tracks.map(\.id) == [.voice(2), .music(2), .background(2)])
+        #expect(edit[.music(2)]?.isMuted == true && edit[.music(2)]?.erased == [r(3, 4)] && edit[.music(2)]?.volume == 1)
+        // Pedirlo otra vez, o sin haber separado, no cambia nada.
+        let once = edit
+        edit.setMusic(true, in: 2); edit.setMusic(true, in: 7)
+        #expect(edit == once)
+        edit.setMusic(false, in: 2)
+        #expect(edit.tracks.map(\.id) == [.voice(2), .background(2)])
+    }
+
+    @Test func originalNeedsEveryTrackToBeTheSame() {
+        var edit = split
+        edit.setMusic(true, in: 2)
+        #expect(edit.audible().map(\.id) == [.original(2)])
+        edit.update(.music(2)) { $0.isMuted = true }
+        #expect(edit.audible().map(\.id) == [.voice(2), .background(2)])
+        #expect(edit.audible(solo: .music(2)).map(\.id) == [.music(2)])
+        edit.update(.music(2)) { $0.isMuted = false; $0.isRemoved = true }
+        #expect(edit.audible().map(\.id) == [.voice(2), .background(2)])
     }
 
     @Test func newTakeReplacesTheOneItCovers() {

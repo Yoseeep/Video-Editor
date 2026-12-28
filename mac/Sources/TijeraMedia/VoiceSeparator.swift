@@ -2,22 +2,30 @@ import AudioToolbox
 import AVFoundation
 import TijeraCore
 
-/// Separa la voz de lo demás con el aislador que trae macOS, sin salir del Mac.
+/// Separa el sonido en voz, música y ambiente, sin salir del Mac.
 ///
-/// El fondo es lo que queda al restar la voz al sonido original, sin el resto de voz que se cuela en él.
+/// La voz la saca el aislador que trae macOS. La música y el ambiente salen del sonido original, repartido por un modelo que va en la app:
+/// así suenan igual hable alguien o no.
 public enum VoiceSeparator {
-    private static let sampleRate = 48_000.0
+    private static let voiceRate = 48_000.0
     private static let bitsPerChannel = 96_000
-    private static let chunk = 4096
+    private static let chunk = 4_096
+    /// La parte del trabajo que se lleva la voz, para el progreso.
+    private static let voiceShare = 0.15
 
-    /// Lo que ocuparán los dos archivos, como mucho.
+    /// Lo que ocuparán los tres archivos, como mucho.
     public static func estimatedBytes(duration: Double) -> Int {
-        Int(duration) * bitsPerChannel * 2 * 2 / 8
+        Int(duration) * bitsPerChannel * 2 * 3 / 8
     }
 
-    /// Escribe la voz y el fondo de una pista en `folder`, con los nombres de `TrackSource`. No deja nada a medias.
+    /// Escribe las pistas en `folder`, con los nombres de `TrackSource`, y dice cuáles hay: la música, solo si suena. No deja nada a medias.
     public static func separate(_ asset: AVAsset, trackID: CMPersistentTrackID, into folder: URL,
-                                progress: @escaping @Sendable (Double) -> Void) async throws {
+                                progress: @escaping @Sendable (Double) -> Void) async throws -> [TrackSource] {
+        try await separate(asset, trackID: trackID, into: folder, sorter: { try SoundSorter() }, progress: progress)
+    }
+
+    static func separate(_ asset: AVAsset, trackID: CMPersistentTrackID, into folder: URL, sorter: @escaping @Sendable () throws -> any Sorter,
+                         progress: @escaping @Sendable (Double) -> Void) async throws -> [TrackSource] {
         guard let track = try await asset.loadTracks(withMediaType: .audio).first(where: { $0.trackID == trackID }) else { throw MediaError.noAudio }
         let duration = try await asset.load(.duration).seconds
         let source = try await track.load(.formatDescriptions).first?.audioStreamBasicDescription?.mChannelsPerFrame ?? 2
@@ -25,37 +33,40 @@ public enum VoiceSeparator {
         if let free = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity, free < estimatedBytes(duration: duration) {
             throw MediaError.diskFull
         }
-        nonisolated(unsafe) let input = try TrackReader(asset: asset, track: track, channels: min(max(source, 1), 2), sampleRate: sampleRate)
-        let total = AVAudioFramePosition((duration * sampleRate).rounded())
-        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Separar la voz")
+        let channels = min(max(source, 1), 2)
+        nonisolated(unsafe) let forVoice = try TrackReader(asset: asset, track: track, channels: channels, sampleRate: voiceRate)
+        nonisolated(unsafe) let forRest = try TrackReader(asset: asset, track: track, channels: channels, sampleRate: SoundSplitter.sampleRate)
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Separar el sonido")
         defer { ProcessInfo.processInfo.endActivity(activity) }
-        try await onOwnQueue("separacion") { isCancelled in
-            let id = UUID().uuidString
-            let names = [TrackSource.voice(trackID), .background(trackID)].map(\.file!)
-            let drafts = names.map { folder.appending(path: "separando-\(id)-\($0)") }
+        return try await onOwnQueue("separacion") { isCancelled in
+            let id = UUID().uuidString, sources = [TrackSource.voice(trackID), .music(trackID), .background(trackID)]
+            let drafts = sources.map { folder.appending(path: "separando-\(id)-\($0.file!)") }
             defer { drafts.forEach { try? FileManager.default.removeItem(at: $0) } }
             do {
-                try separate(input, total: total, voice: drafts[0], background: drafts[1], isCancelled: isCancelled, progress: progress)
-                for (draft, name) in zip(drafts, names) { _ = try FileManager.default.replaceItemAt(folder.appending(path: name), withItemAt: draft) }
+                try isolateVoice(forVoice, duration: duration, to: drafts[0], isCancelled: isCancelled) { progress($0 * voiceShare) }
+                let hasMusic = try split(forRest, duration: duration, music: drafts[1], background: drafts[2], sorter: sorter(), isCancelled: isCancelled) {
+                    progress(voiceShare + $0 * (1 - voiceShare))
+                }
+                let found = zip(sources, drafts).filter { hasMusic || $0.0 != .music(trackID) }
+                for (source, draft) in found { _ = try FileManager.default.replaceItemAt(folder.appending(path: source.file!), withItemAt: draft) }
+                if !hasMusic { try? FileManager.default.removeItem(at: folder.appending(path: TrackSource.music(trackID).file!)) }
+                progress(1)
+                return found.map(\.0)
             } catch let error where !(error is CancellationError || error is MediaError) {
                 throw MediaError.separationFailed(error.localizedDescription)
             }
-            progress(1)
         }
     }
 
-    private static func separate(_ input: TrackReader, total: AVAudioFramePosition, voice: URL, background: URL,
-                                 isCancelled: () -> Bool, progress: (Double) -> Void) throws {
-        let format = input.format
+    private static func isolateVoice(_ input: TrackReader, duration: Double, to url: URL, isCancelled: () -> Bool, progress: (Double) -> Void) throws {
+        let format = input.format, total = Int((duration * format.sampleRate).rounded())
         let engine = AVAudioEngine()
         let isolator = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
             componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_AUSoundIsolation,
             componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
-        // Lo que ya ha entrado en el aislador y aún no ha salido, para poder restarlo a su tiempo.
-        nonisolated(unsafe) let dry = Queue(channels: Int(format.channelCount))
         nonisolated(unsafe) let input = input
         let source = AVAudioSourceNode(format: format) { _, _, count, list in
-            input.read(Int(count), into: UnsafeMutableAudioBufferListPointer(list), copying: dry)
+            input.read(Int(count), into: UnsafeMutableAudioBufferListPointer(list))
             return noErr
         }
         engine.attach(source)
@@ -68,47 +79,49 @@ public enum VoiceSeparator {
         try engine.start()
         defer { engine.stop() }
 
-        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: format.sampleRate,
-                                       AVNumberOfChannelsKey: format.channelCount, AVEncoderBitRateKey: bitsPerChannel * Int(format.channelCount)]
-        let voiceFile = try AVAudioFile(forWriting: voice, settings: settings)
-        let backgroundFile = try AVAudioFile(forWriting: background, settings: settings)
-        guard let rendered = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: AVAudioFrameCount(chunk)),
-              let rest = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(2 * chunk)) else { throw MediaError.separationFailed("") }
+        let file = try TrackWriter(url, format: format)
+        guard let rendered = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: AVAudioFrameCount(chunk)) else { throw MediaError.separationFailed("") }
         // El retardo depende del número de canales.
-        var skipped = Int((isolator.auAudioUnit.latency * format.sampleRate).rounded())
-        var done: AVAudioFramePosition = 0
-        let channels = Int(format.channelCount)
-        var cleaner = BackgroundCleaner(channels: channels, sampleRate: format.sampleRate)
-        func write(_ clean: [[Float]]) throws {
-            guard !clean[0].isEmpty else { return }
-            rest.frameLength = AVAudioFrameCount(clean[0].count)
-            for (channel, samples) in clean.enumerated() { rest.floatChannelData![channel].update(from: samples, count: samples.count) }
-            try backgroundFile.write(from: rest)
-        }
+        var skipped = Int((isolator.auAudioUnit.latency * format.sampleRate).rounded()), done = 0
         while done < total {
             if isCancelled() { throw CancellationError() }
-            let count = skipped > 0 ? min(chunk, skipped) : Int(min(AVAudioFramePosition(chunk), total - done))
+            let count = min(chunk, skipped > 0 ? skipped : total - done)
             guard try engine.renderOffline(AVAudioFrameCount(count), to: rendered) == .success, Int(rendered.frameLength) == count else {
                 throw MediaError.separationFailed("")
             }
             if skipped > 0 { skipped -= count; continue }
-            try voiceFile.write(from: rendered)
-            let voices = (0..<channels).map { Array(UnsafeBufferPointer(start: rendered.floatChannelData![$0], count: count)) }
-            try write(cleaner.process(voice: voices, background: voices.enumerated().map { channel, voice in
-                zip(dry.first(count, channel: channel), voice).map { $0 - $1 }
-            }))
-            dry.drop(count)
-            done += AVAudioFramePosition(count)
+            try file.write(rendered)
+            done += count
             progress(Double(done) / Double(total))
         }
-        try write(cleaner.finish())
         try input.check()
-        voiceFile.close()
-        backgroundFile.close()
-        // Si el disco se llena al cerrar, macOS no avisa.
-        for file in [voice, background] {
-            guard let written = try? AVAudioFile(forReading: file).length, written >= total else { throw MediaError.diskFull }
+        try file.close(expecting: total)
+    }
+
+    /// Dice si ha encontrado música.
+    private static func split(_ input: TrackReader, duration: Double, music: URL, background: URL, sorter: any Sorter,
+                              isCancelled: () -> Bool, progress: (Double) -> Void) throws -> Bool {
+        let format = input.format, total = Int((duration * format.sampleRate).rounded())
+        var splitter = SoundSplitter(channels: Int(format.channelCount), kinds: 2) { spectrum in
+            try sorter.weigh(spectrum, isCancelled: isCancelled)
         }
+        let files = [try TrackWriter(music, format: format), try TrackWriter(background, format: format)]
+        var loudness = Loudness(), done = 0
+        func write(_ parts: [[[Float]]]) throws {
+            for (file, channels) in zip(files, parts) { try file.write(channels) }
+            loudness.add(parts[0])
+        }
+        while done < total {
+            if isCancelled() { throw CancellationError() }
+            let count = min(chunk, total - done)
+            try write(splitter.process(input.read(count)))
+            done += count
+            progress(Double(done) / Double(total))
+        }
+        try write(splitter.finish())
+        try input.check()
+        for file in files { try file.close(expecting: total) }
+        return loudness.isHeard
     }
 
     private static func set(_ parameter: AudioUnitParameterID, _ value: AudioUnitParameterValue, on effect: AVAudioUnitEffect) throws {
@@ -116,23 +129,49 @@ public enum VoiceSeparator {
             throw MediaError.separationFailed("")
         }
     }
-}
 
-/// Muestras en espera, una lista por canal.
-private final class Queue {
-    private var samples: [[Float]]
-    private var start = 0
+    /// Si una pista suena de verdad: al menos un segundo en total por encima de un susurro.
+    private struct Loudness {
+        private static let block = 4_410
+        private var pending: [Float] = [], loud = 0
 
-    init(channels: Int) { samples = Array(repeating: [], count: channels) }
+        mutating func add(_ channels: [[Float]]) {
+            pending += channels[0]
+            while pending.count >= Self.block {
+                let power = pending.prefix(Self.block).reduce(Float(0)) { $0 + $1 * $1 } / Float(Self.block)
+                if power > 0.000_003 { loud += 1 } // -55 dB
+                pending.removeFirst(Self.block)
+            }
+        }
 
-    func append(_ new: UnsafeBufferPointer<Float>, channel: Int) { samples[channel] += new }
-    func first(_ count: Int, channel: Int) -> ArraySlice<Float> { samples[channel][start..<start + count] }
-    func drop(_ count: Int) {
-        start += count
-        // Se limpia de vez en cuando: hacerlo en cada trozo movería la memoria sin parar.
-        guard start > 100_000 else { return }
-        for channel in samples.indices { samples[channel].removeFirst(start) }
-        start = 0
+        var isHeard: Bool { loud >= 10 }
+    }
+
+    /// Un archivo de sonido comprimido que se va escribiendo.
+    private final class TrackWriter {
+        private let url: URL, format: AVAudioFormat, file: AVAudioFile
+
+        init(_ url: URL, format: AVAudioFormat) throws {
+            (self.url, self.format) = (url, format)
+            file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: format.sampleRate,
+                                                               AVNumberOfChannelsKey: format.channelCount, AVEncoderBitRateKey: bitsPerChannel * Int(format.channelCount)])
+        }
+
+        func write(_ buffer: AVAudioPCMBuffer) throws { try file.write(from: buffer) }
+
+        func write(_ channels: [[Float]]) throws {
+            guard let count = channels.first?.count, count > 0 else { return }
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)) else { throw MediaError.separationFailed("") }
+            buffer.frameLength = AVAudioFrameCount(count)
+            for (channel, samples) in channels.enumerated() { buffer.floatChannelData![channel].update(from: samples, count: count) }
+            try file.write(from: buffer)
+        }
+
+        /// Si el disco se llena al cerrar, macOS no avisa.
+        func close(expecting total: Int) throws {
+            file.close()
+            guard let written = try? AVAudioFile(forReading: url).length, written >= total else { throw MediaError.diskFull }
+        }
     }
 }
 
@@ -159,7 +198,15 @@ private final class TrackReader {
         if reader.status == .failed { throw MediaError.unreadable(reader.error?.localizedDescription ?? "") }
     }
 
-    func read(_ count: Int, into list: UnsafeMutableAudioBufferListPointer, copying queue: Queue) {
+    /// Un trozo, una lista por canal.
+    func read(_ count: Int) -> [[Float]] {
+        guard let chunk = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)) else { return [] }
+        chunk.frameLength = AVAudioFrameCount(count)
+        read(count, into: UnsafeMutableAudioBufferListPointer(chunk.mutableAudioBufferList))
+        return (0..<Int(format.channelCount)).map { Array(UnsafeBufferPointer(start: chunk.floatChannelData![$0], count: count)) }
+    }
+
+    func read(_ count: Int, into list: UnsafeMutableAudioBufferListPointer) {
         for channel in list { memset(channel.mData, 0, Int(channel.mDataByteSize)) }
         var filled = 0
         while filled < count, let buffer = current() {
@@ -178,9 +225,6 @@ private final class TrackReader {
             position += length
         }
         position += count - filled
-        for (index, channel) in list.enumerated() {
-            queue.append(UnsafeBufferPointer(start: channel.mData!.assumingMemoryBound(to: Float.self), count: count), channel: index)
-        }
     }
 
     /// El trozo que toca, o el siguiente si ya se ha pasado. `nil` al acabar.

@@ -154,7 +154,7 @@
 "captions.adapts.acting" = "Ahora se ve cambiada para que se lea bien.";
 "captions.adapts.resting" = "Ahora se lee bien con los colores que has elegido.";
 "export.captions.hidden" = "Los subtítulos están ocultos y no se incluirán.";
-"error.separation" = "No se ha podido separar la voz. %@";
+"error.separation" = "No se ha podido separar el sonido. %@";
 "error.diskFull" = "No queda espacio suficiente en el disco.";
 "command.separate" = "Separar voz y fondo";
 "command.nextTrack" = "Cambiar de pista";
@@ -164,7 +164,8 @@
 "command.removeTrack" = "Quitar esta pista";
 "track.original" = "Pista";
 "track.voice" = "Voz";
-"track.background" = "Fondo";
+"track.music" = "Música";
+"track.background" = "Ambiente";
 "track.join" = "Volver al sonido original";
 "track.restore" = "Recuperar en esta pista";
 "track.erase.single" = "Silenciar tramo";
@@ -172,8 +173,8 @@
 "track.volume.value" = "%d %%";
 "timeline.erased" = "borrado";
 "timeline.take" = "regrabado";
-"separation.working" = "Separando la voz… %d %%";
-"separation.title" = "¿Separar la voz del fondo?";
+"separation.working" = "Separando el sonido… %d %%";
+"separation.title" = "¿Separar la voz, la música y el ambiente?";
 "separation.message" = "Se hace en tu Mac y ocupará unos %@ mientras guardes este trabajo. Puedes seguir editando mientras tanto.";
 "separation.confirm" = "Separar";
 "command.record" = "Regrabar";

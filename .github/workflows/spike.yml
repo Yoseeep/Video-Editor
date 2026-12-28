@@ -23,20 +23,3 @@ jobs:
           python convert.py ../../escenas/bar-mix.wav out
       - uses: actions/upload-artifact@v4
         with: { name: tiger, path: 'spikes/sound-types/out/*.mlpackage', retention-days: 7 }
-  demucs:
-    name: HTDemucs para Mac
-    runs-on: macos-26
-    continue-on-error: true
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - uses: actions/download-artifact@v4
-        with: { name: escenas, path: escenas, run-id: 52045316371, github-token: '${{ github.token }}' }
-      - run: |
-          set -e; pip install -q torch==2.7.0 torchaudio==2.7.0 coremltools==9.0 'numpy<2.4' soundfile soxr demucs==4.0.1
-          cd spikes/sound-types; TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 python demix.py ../../escenas/bar-mix.wav out
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: demucs, path: 'spikes/sound-types/out/*.mlpackage', retention-days: 7 }

@@ -31,11 +31,13 @@ extension EditorModel {
     /// Lo que se sigue grabando después del final del tramo, por si la frase es más larga.
     private static let overtime = 5.0
 
-    /// En el fondo no hay voz que corregir.
+    /// En la música y en el ambiente no hay voz que corregir.
     var canRecord: Bool {
         guard markedRange != nil, !isSeparating, missingVoices.isEmpty, let track = currentTrack else { return false }
-        if case .background = track.id { return false }
-        return true
+        return switch track.id {
+        case .original, .voice: true
+        case .music, .background: false
+        }
     }
 
     /// Sin separar la voz, la toma sustituye todo el sonido del tramo.

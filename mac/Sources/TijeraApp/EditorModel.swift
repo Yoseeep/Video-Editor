@@ -551,6 +551,12 @@ final class EditorModel {
         lastMergedEdit = part.flatMap { history.current == before ? nil : ($0, history.current, .now) }
     }
 
+    /// Pone al día las pistas sin que cuente como un cambio de quien edita.
+    func amendAudio(_ change: (inout AudioEdit) -> Void) {
+        history.amend { if $0.audio != nil { change(&$0.audio!) } }
+        scheduleSave()
+    }
+
     /// Pone al día lo que depende del sonido: los volúmenes al momento y, si han cambiado los archivos, el vídeo entero.
     func audioChanged(from old: AudioEdit?) {
         guard let audio, audio != old else { return }
