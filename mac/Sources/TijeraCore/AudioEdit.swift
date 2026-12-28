@@ -139,16 +139,17 @@ public struct AudioTrack: Codable, Identifiable, Equatable, Sendable {
         return track
     }
 
-    /// Lo que le toca a una persona. Las tomas pueden pasarse un poco de sus ratos.
+    /// Lo que le toca a una persona. Donde suena la toma de otra, calla.
     fileprivate func part(as id: TrackSource, limits: [TimeRange], takes: [Take]) -> AudioTrack {
         var track = copy(as: id)
         track.limits = limits
-        track.erased = limits.flatMap { limit in erased.compactMap { $0.clamped(to: limit) } }
+        let covered = self.takes.filter { take in !takes.contains { $0.id == take.id } }.map(\.range)
+        track.erased = limits.flatMap { limit in (erased + covered).compactMap { $0.clamped(to: limit) } }.merged()
         track.takes = takes
         return track
     }
 
-    /// La pista de voz que suena igual que `parts` juntas.
+    /// La pista de voz con lo editado en `parts`. El volumen es el de la primera que suena.
     fileprivate static func uniting(_ parts: [AudioTrack], as id: TrackSource) -> AudioTrack {
         let sounding = parts.filter { !$0.isMuted && !$0.isRemoved }
         var track = AudioTrack(id)
@@ -156,8 +157,15 @@ public struct AudioTrack: Codable, Identifiable, Equatable, Sendable {
         track.isMuted = sounding.isEmpty && parts.contains(where: \.isMuted)
         track.isRemoved = sounding.isEmpty && !track.isMuted
         let quiet = sounding.isEmpty ? [] : parts.filter { $0.isMuted || $0.isRemoved }.flatMap { $0.limits ?? [] }
-        track.erased = (parts.flatMap(\.erased) + quiet).merged()
+        let erased = parts.flatMap { part in
+            let others = parts.filter { $0.id != part.id }.flatMap(\.takes)
+            // Lo que calla para dejar sitio a la toma de otra persona no es un borrado.
+            return part.erased.flatMap { range in (part.limits ?? [range]).compactMap { range.clamped(to: $0) } }
+                .flatMap { range in others.reduce([range]) { rest, take in rest.flatMap { $0.removing(take.range) } } }
+        }
+        track.erased = (erased + quiet).merged()
         track.takes = (sounding.isEmpty ? parts : sounding).flatMap(\.takes).sorted { $0.range.start < $1.range.start }
+            .reduce(into: []) { takes, take in takes = takes.flatMap { $0.removing(take.range) } + [take] }
         return track
     }
 

@@ -29,7 +29,8 @@ public enum SpeakerFinder {
             try files.createDirectory(at: models, withIntermediateDirectories: true)
             try files.moveItem(at: draft, to: folder(in: models))
         } catch {
-            throw MediaError.cannotWrite
+            // Otra ventana puede haberlo descargado mientras tanto.
+            guard isInstalled(in: models) else { throw MediaError.modelNotSaved }
         }
     }
 
@@ -56,7 +57,7 @@ public enum SpeakerFinder {
             return []
         } catch {
             try Task.checkCancellation()
-            throw MediaError.separationFailed(error.localizedDescription)
+            throw MediaError.speakersFailed(error.localizedDescription)
         }
     }
 }

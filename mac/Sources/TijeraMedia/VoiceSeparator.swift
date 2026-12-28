@@ -12,9 +12,9 @@ public enum VoiceSeparator {
     /// La parte del trabajo que se lleva la voz, para el progreso.
     private static let voiceShare = 0.15
 
-    /// Lo que ocuparán los tres archivos, como mucho.
+    /// Lo que hace falta mientras se separa. Al acabar queda, como mucho, tres cuartas partes.
     public static func estimatedBytes(duration: Double) -> Int {
-        Int(duration) * TrackWriter.bitsPerChannel * 2 * 3 / 8
+        Int(duration) * TrackWriter.bitsPerChannel * 2 * 4 / 8
     }
 
     /// Escribe las pistas en `folder`, con los nombres de `TrackSource`, y dice cuáles hay: la música, solo si suena. No deja nada a medias.
@@ -39,14 +39,15 @@ public enum VoiceSeparator {
         defer { ProcessInfo.processInfo.endActivity(activity) }
         return try await onOwnQueue("separacion") { isCancelled in
             let id = UUID().uuidString, sources = [TrackSource.voice(trackID), .music(trackID), .background(trackID)]
-            let drafts = sources.map { folder.appending(path: "separando-\(id)-\($0.file!)") }
+            // Con la música, el ambiente va sin ella; si no hay bastante para una pista, va todo junto.
+            let drafts = (sources.map { $0.file! } + ["todo.m4a"]).map { folder.appending(path: "separando-\(id)-\($0)") }
             defer { drafts.forEach { try? FileManager.default.removeItem(at: $0) } }
             do {
                 try isolateVoice(forVoice, duration: duration, to: drafts[0], isCancelled: isCancelled) { progress($0 * voiceShare) }
-                let hasMusic = try split(forRest, duration: duration, music: drafts[1], background: drafts[2], sorter: sorter(), isCancelled: isCancelled) {
+                let hasMusic = try split(forRest, duration: duration, music: drafts[1], background: drafts[2], everything: drafts[3], sorter: sorter(), isCancelled: isCancelled) {
                     progress(voiceShare + $0 * (1 - voiceShare))
                 }
-                let found = zip(sources, drafts).filter { hasMusic || $0.0 != .music(trackID) }
+                let found = hasMusic ? Array(zip(sources, drafts)) : [(sources[0], drafts[0]), (sources[2], drafts[3])]
                 for (source, draft) in found { _ = try FileManager.default.replaceItemAt(folder.appending(path: source.file!), withItemAt: draft) }
                 if !hasMusic { try? FileManager.default.removeItem(at: folder.appending(path: TrackSource.music(trackID).file!)) }
                 progress(1)
@@ -98,26 +99,28 @@ public enum VoiceSeparator {
     }
 
     /// Dice si ha encontrado música.
-    private static func split(_ input: TrackReader, duration: Double, music: URL, background: URL, sorter: any Sorter,
+    private static func split(_ input: TrackReader, duration: Double, music: URL, background: URL, everything: URL, sorter: any Sorter,
                               isCancelled: @escaping () -> Bool, progress: (Double) -> Void) throws -> Bool {
         let format = input.format, total = Int((duration * format.sampleRate).rounded())
         var splitter = SoundSplitter(channels: Int(format.channelCount), kinds: 2) { spectrum in
             try sorter.weigh(spectrum, isCancelled: isCancelled)
         }
-        let files = [try TrackWriter(music, format: format), try TrackWriter(background, format: format)]
+        let files = [try TrackWriter(music, format: format), try TrackWriter(background, format: format), try TrackWriter(everything, format: format)]
         var loudness = Loudness(), done = 0
         func write(_ parts: [[[Float]]]) throws {
-            for (file, channels) in zip(files, parts) { try file.write(channels) }
+            let whole = zip(parts[0], parts[1]).map { zip($0, $1).map(+) }
+            for (file, channels) in zip(files, parts + [whole]) { try file.write(channels) }
             loudness.add(parts[0])
         }
         while done < total {
             if isCancelled() { throw CancellationError() }
             let count = min(chunk, total - done)
-            try write(splitter.process(input.read(count)))
+            // Sin esto, lo que devuelve el modelo se acumularía hasta el final del vídeo.
+            try autoreleasepool { try write(splitter.process(input.read(count))) }
             done += count
             progress(Double(done) / Double(total))
         }
-        try write(splitter.finish())
+        try autoreleasepool { try write(splitter.finish()) }
         try input.check()
         for file in files { try file.close(expecting: total) }
         return loudness.isHeard

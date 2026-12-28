@@ -17,7 +17,7 @@
 "error.nothingLeft" = "The whole video is marked to be cut, so there is nothing left to export.";
 "error.overwrite" = "That is the original video. Choose another name so you don’t lose it.";
 "error.write" = "The video can’t be saved there. Check that there is space and that you have permission for that folder.";
-"error.download" = "The converter couldn’t be downloaded. Check your connection and try again.";
+"error.download" = "The download failed. Check your connection and try again.";
 "error.unreadable" = "This video can’t be read. %@";
 "error.conversion" = "This video can’t be converted. It may be damaged. Details: %@";
 "export.filename" = "%@ without silences";
@@ -179,6 +179,10 @@
 "separation.title" = "Separate voice, music and ambience?";
 "separation.message" = "It’s done on your Mac and will take up about %@ for as long as you keep this work. You can keep editing meanwhile.";
 "separation.confirm" = "Separate";
+"separation.again" = "Separate again";
+"separation.needed" = "To hear and export your changes, separate the sound again.";
+"error.modelNotSaved" = "The model couldn’t be saved. Check that there is free space on the disk.";
+"error.speakers" = "Couldn’t tell who is speaking. %@";
 "speakers.undo" = "Go back to one voice";
 "speakers.title" = "Split the voice by person?";
 "speakers.message" = "It puts what each person says on its own track. The first time, it downloads some models of %@, which you can delete from the Tijera menu. Your video doesn’t leave your Mac.";

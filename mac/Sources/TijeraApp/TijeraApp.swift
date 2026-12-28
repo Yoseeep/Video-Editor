@@ -113,7 +113,7 @@ private struct EditorCommands: Commands {
 
     /// Estas órdenes se deshacen con la misma tecla.
     private func title(of command: AppCommand) -> String {
-        if command == .separate, model?.isSplit == true { return L("track.join") }
+        if command == .separate, let model { return model.separationTitle }
         if command == .divideVoice, model?.isDivided == true { return L("speakers.undo") }
         if command == .improveMusic, model?.hasFineMusic == true { return L("music.undo") }
         return command.title

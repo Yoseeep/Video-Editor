@@ -34,6 +34,13 @@ import TijeraCore
         }
     }
 
+    /// Todo a la música.
+    private struct AllMusic: Sorter {
+        func weigh(_ spectrum: [Float], isCancelled: () -> Bool) -> [[Float]] {
+            [[Float](repeating: 1, count: spectrum.count / 2), [Float](repeating: 0, count: spectrum.count / 2)]
+        }
+    }
+
     private func separate(_ asset: AVAsset, into folder: URL) async throws -> (voice: [[Float]], background: [Float]) {
         let id = try #require(try await asset.loadTracks(withMediaType: .audio).first).trackID
         let found = try await VoiceSeparator.separate(asset, trackID: id, into: folder, sorter: { AllBackground() }) { _ in }
@@ -60,6 +67,24 @@ import TijeraCore
         #expect(abs(missing) < 48)
         #expect(abs(shift) <= 1)
         #expect(abs(Sounds.level(background[scene.pause]) - Sounds.level(scene.mixed[0][scene.pause])) < 1.5)
+    }
+
+    /// La música puede ir solo por el lado derecho.
+    @Test func musicOnOneSideCounts() async throws {
+        let folder = try FixtureMaker.folder(), url = try FixtureMaker.folder().appending(path: "derecha.wav"), tone = Sounds.tone(1_000, 4)
+        try Sounds.write([[Float](repeating: 0, count: tone.count), tone], to: url)
+        let asset = AVURLAsset(url: url), id = try #require(try await asset.loadTracks(withMediaType: .audio).first).trackID
+        #expect(try await VoiceSeparator.separate(asset, trackID: id, into: folder, sorter: { AllMusic() }) { _ in } == [.voice(id), .music(id), .background(id)])
+    }
+
+    /// Medio segundo de música no da para una pista, pero no se pierde: se queda en el ambiente.
+    @Test func briefMusicStaysInTheAmbience() async throws {
+        let folder = try FixtureMaker.folder(), url = try FixtureMaker.folder().appending(path: "breve.wav")
+        try Sounds.write([[Float](repeating: 0, count: 48_000) + Sounds.tone(1_000, 0.5) + [Float](repeating: 0, count: 96_000)], to: url)
+        let asset = AVURLAsset(url: url), id = try #require(try await asset.loadTracks(withMediaType: .audio).first).trackID
+        #expect(try await VoiceSeparator.separate(asset, trackID: id, into: folder, sorter: { AllMusic() }) { _ in } == [.voice(id), .background(id)])
+        let ambience = try await Sounds.heard(in: AVURLAsset(url: folder.appending(path: "ambiente-\(id).m4a")))
+        #expect(Sounds.tone(1_000, in: ambience, 1.1, 1.4) > -14)
     }
 
     @Test func trackStartingLateKeepsItsPlace() async throws {

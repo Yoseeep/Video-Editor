@@ -105,4 +105,33 @@ private func t(_ speaker: Int, _ a: Double, _ b: Double) -> SpeakerTurn { Speake
         named.join(1)
         #expect(named == AudioEdit(originals: [1, 2]))
     }
+
+    /// Un borrado que cruza un cambio de persona solo calla a la persona en cuya pista se hizo.
+    @Test func erasingAcrossAChangeOnlySilencesThatPerson() {
+        var edit = divided()
+        edit.update(.speaker(1, 0)) { $0.erase(r(3, 5)) }
+        edit.update(.background(1)) { $0.erase(r(3, 5)) }
+        #expect(edit.audible().first?.id == .speaker(1, 0))
+        edit.unite(1)
+        #expect(edit[.voice(1)]?.erased == [r(3, 4)])
+    }
+
+    /// Una toma que cruza un cambio tapa a las dos personas, y al unirlas todo queda como antes de dividir.
+    @Test func takeAcrossAChangeCoversBothPeople() {
+        let take = Take(file: "toma-1.m4a", length: 3, range: r(2.5, 5))
+        var edit = divided { $0.update(.voice(1)) { $0.add(take) } }
+        #expect(edit[.speaker(1, 0)]?.takes == [take] && edit[.speaker(1, 1)]?.takes.isEmpty == true)
+        #expect(edit[.speaker(1, 1)]?.erased == [r(4, 5)])
+        edit.unite(1)
+        #expect(edit[.voice(1)]?.takes == [take] && edit[.voice(1)]?.erased.isEmpty == true)
+    }
+
+    @Test func unitedTakesDoNotOverlap() {
+        var edit = divided()
+        edit.update(.speaker(1, 0)) { $0.add(Take(file: "a.m4a", length: 4, range: r(2, 5))) }
+        edit.update(.speaker(1, 1)) { $0.add(Take(file: "b.m4a", length: 4, range: r(4, 7))) }
+        edit.unite(1)
+        let ranges = edit[.voice(1)]?.takes.map(\.range) ?? []
+        #expect(ranges == [r(2, 4), r(4, 7)])
+    }
 }

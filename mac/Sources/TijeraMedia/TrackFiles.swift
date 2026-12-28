@@ -3,14 +3,16 @@ import AVFoundation
 /// Si una pista suena de verdad: al menos un segundo en total por encima de un susurro.
 struct Loudness {
     private static let block = 4_410
-    private var pending: [Float] = [], loud = 0
+    private var pending: [[Float]] = [], loud = 0
 
+    /// Cuenta el canal que más suena: la música puede ir solo por un lado.
     mutating func add(_ channels: [[Float]]) {
-        pending += channels[0]
-        while pending.count >= Self.block {
-            let power = pending.prefix(Self.block).reduce(Float(0)) { $0 + $1 * $1 } / Float(Self.block)
+        if pending.isEmpty { pending = channels.map { _ in [] } }
+        for index in channels.indices { pending[index] += channels[index] }
+        while pending[0].count >= Self.block {
+            let power = pending.map { $0.prefix(Self.block).reduce(Float(0)) { $0 + $1 * $1 } / Float(Self.block) }.max()!
             if power > 0.000_003 { loud += 1 } // -55 dB
-            pending.removeFirst(Self.block)
+            for index in pending.indices { pending[index].removeFirst(Self.block) }
         }
     }
 

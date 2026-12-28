@@ -31,7 +31,8 @@ public enum MusicImprover {
             try files.createDirectory(at: models, withIntermediateDirectories: true)
             try files.moveItem(at: draft.appending(path: name), to: models.appending(path: name))
         } catch {
-            throw MediaError.cannotWrite
+            // Otra ventana puede haberlo descargado mientras tanto.
+            guard isInstalled(in: models) else { throw MediaError.modelNotSaved }
         }
     }
 
@@ -121,11 +122,12 @@ public enum MusicImprover {
         while done < total {
             if isCancelled() { throw CancellationError() }
             let count = min(chunk, total - done)
-            try write(extractor.process(original.read(count)))
+            // Sin esto, lo que devuelve el modelo se acumularía hasta el final del vídeo.
+            try autoreleasepool { try write(extractor.process(original.read(count))) }
             done += count
             progress(Double(done) / Double(total))
         }
-        try write(extractor.finish())
+        try autoreleasepool { try write(extractor.finish()) }
         for reader in [original] + rest { try reader.check() }
         try files.music.close(expecting: total)
         try files.background.close(expecting: total)

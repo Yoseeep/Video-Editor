@@ -384,6 +384,8 @@ final class TimelineNSView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        // Si no caben todas las pistas, en vertical se recorren.
+        if lanes.count > 3, abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) { return super.scrollWheel(with: event) }
         let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
         setGeometry(geometry.scrolled(by: -delta))
     }

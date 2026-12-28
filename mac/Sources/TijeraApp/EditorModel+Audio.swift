@@ -131,7 +131,9 @@ extension EditorModel {
     /// Separa la pista elegida o vuelve al sonido original.
     func toggleSeparation() {
         guard let number = currentTrack?.id.number else { return }
-        if isSplit {
+        if !missingVoices.isEmpty {
+            separate(missingVoices)
+        } else if isSplit {
             editAudio { $0.join(number) }
         } else if [TrackSource.voice(number), .background(number)].allSatisfy(hasFile), trackEnvelopes[.voice(number)] != nil {
             // Ya se había separado antes: no hay que repetirlo.
@@ -145,6 +147,12 @@ extension EditorModel {
     func separate() {
         guard let number = currentTrack?.id.number else { return }
         separate([number])
+    }
+
+    /// Lo que hace ahora la tecla de separar.
+    var separationTitle: String {
+        if !missingVoices.isEmpty { return L("separation.again") }
+        return isSplit ? L("track.join") : AppCommand.separate.title
     }
 
     /// Mientras tanto se puede seguir editando.
@@ -240,13 +248,28 @@ extension EditorModel {
     func toggleFineMusic() {
         guard let number = currentTrack?.id.number, isSplit else { return }
         if hasFineMusic {
-            let hadMusic = hasFile(for: .music(number))
-            editAudio { $0.setFineMusic(false, in: number); $0.setMusic(hadMusic, in: number) }
-        } else if [TrackSource.fineMusic(number), .fineBackground(number)].allSatisfy({ hasFile(for: $0) && trackEnvelopes[$0] != nil }) {
-            editAudio { $0.setFineMusic(true, in: number) }
+            setFineMusic(false, in: number)
+        } else if [TrackSource.fineMusic(number), .fineBackground(number)].allSatisfy(hasFile) {
+            setFineMusic(true, in: number)
         } else {
             asksToImproveMusic = true
         }
+    }
+
+    /// La pista elegida y la que suena sola siguen siéndolo, para poder comparar.
+    private func setFineMusic(_ isFine: Bool, in number: Int32) {
+        let hadMusic = hasFile(for: .music(number)), active = activeTrack, solo = solo
+        editAudio {
+            $0.setFineMusic(isFine, in: number)
+            if !isFine { $0.setMusic(hadMusic, in: number) }
+        }
+        let pairs: [(TrackSource, TrackSource)] = [(.music(number), .fineMusic(number)), (.background(number), .fineBackground(number))]
+        func counterpart(_ source: TrackSource?) -> TrackSource? {
+            let other = pairs.first { source == (isFine ? $0.0 : $0.1) }.map { isFine ? $0.1 : $0.0 } ?? source
+            return other.flatMap { audio?[$0]?.isRemoved == false ? $0 : nil }
+        }
+        activeTrack = counterpart(active) ?? activeTrack
+        self.solo = counterpart(solo)
     }
 
     /// Descarga el modelo si hace falta. Mientras tanto se puede seguir editando.
@@ -272,7 +295,7 @@ extension EditorModel {
                 for source in [TrackSource.fineMusic(number), .fineBackground(number)] { try await loadEnvelope(of: source) }
                 try Task.checkCancellation()
                 separation = .idle
-                editAudio { $0.setFineMusic(true, in: number) }
+                setFineMusic(true, in: number)
             } catch {
                 if !Task.isCancelled { separation = .failed(describe(error)) }
             }
@@ -309,6 +332,17 @@ extension EditorModel {
     private func hasFile(for source: TrackSource) -> Bool {
         guard let audioFolder, let file = source.file else { return false }
         return FileManager.default.fileExists(atPath: audioFolder.appending(path: file).path)
+    }
+
+    /// Al volver a unas pistas que no se habían usado desde que se abrió el trabajo, falta su onda.
+    func loadMissingEnvelopes() {
+        let missing = (audio?.tracks.map(\.id) ?? []).filter { $0.file != nil && envelope(of: $0) == nil && hasFile(for: $0) }
+        guard !missing.isEmpty else { return }
+        let previous = envelopeTask, project = projectID
+        envelopeTask = Task {
+            await previous?.value
+            for source in missing where projectID == project && envelope(of: source) == nil { try? await loadEnvelope(of: source) }
+        }
     }
 
     func loadEnvelope(of source: TrackSource) async throws {

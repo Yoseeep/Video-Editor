@@ -152,12 +152,14 @@ struct SeparationControl: View {
     }
 
     @ViewBuilder private var button: some View {
-        if model.isSplit {
+        if !model.missingVoices.isEmpty {
+            Text(L("separation.needed")).foregroundStyle(.orange).lineLimit(1).help(L("separation.needed"))
+        } else if model.isSplit {
             CommandButton(command: .divideVoice, model: model, title: model.isDivided ? L("speakers.undo") : nil)
             CommandButton(command: .improveMusic, model: model, title: model.hasFineMusic ? L("music.undo") : nil)
         }
         if model.currentTrack != nil {
-            CommandButton(command: .separate, model: model, title: model.isSplit ? L("track.join") : nil)
+            CommandButton(command: .separate, model: model, title: model.separationTitle)
         }
     }
 }

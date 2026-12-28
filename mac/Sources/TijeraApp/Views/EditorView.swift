@@ -178,7 +178,7 @@ struct EditorView: View {
                     .frame(height: height)
                 }
                 // Al cambiar de pista con el teclado, se ve la elegida.
-                .onChange(of: model.currentTrack?.id) { _, id in withAnimation { scroll.scrollTo(id) } }
+                .onChange(of: model.currentTrack?.id) { _, id in if let id { withAnimation { scroll.scrollTo(id) } } }
             }
             .scrollDisabled(model.visibleTracks.count <= 3)
             // Caben la voz, la música y el ambiente sin quitarle mucho sitio al vídeo. Si hay más, asoma la siguiente.

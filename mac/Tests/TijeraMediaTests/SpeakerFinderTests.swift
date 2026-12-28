@@ -31,15 +31,6 @@ private let shared = Task {
         #expect(abs(found[1].range.start - changes[0]) < 0.6 && abs(found[2].range.start - changes[1]) < 0.6, "\(found) \(changes)")
     }
 
-    @Test func provisional() async throws {
-        for name in ["Paulina", "Daniel", "Jorge", "Juan"] {
-            guard let other = try? say("Muchas gracias por invitarme. Llevo treinta años detrás de una barra y todavía aprendo algo cada día.", name) else { print("PRUEBA \(name) no está"); continue }
-            let url = try FixtureMaker.folder().appending(path: "voz-1.m4a"), one = try say("Hola, buenas tardes. Hoy hemos venido a este bar para hablar un rato de cómo se prepara el café.", "Mónica")
-            try Sounds.write([one + other + one], to: url, compressed: true)
-            print("PRUEBA \(name)", Double(one.count) / 48_000, Double(other.count) / 48_000, try await SpeakerFinder.turns(in: url, models: shared.value) { _ in }.map { ($0.speaker, $0.range.start, $0.range.end) })
-        }
-    }
-
     @Test func onePersonAlone() async throws {
         let sound = try say("Hola, buenas tardes. Hoy vamos a ver cómo se prepara un buen café, desde el principio.", "Mónica")
         #expect(Set(try await turns(sound).map(\.speaker)) == [0])

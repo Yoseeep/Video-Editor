@@ -168,6 +168,9 @@ SWIFT
   key 'tell process "Tijera" to set size of window 1 to {1280, 860}'
   key 'key code 53'
   control mirar AXButton "$solo" >/dev/null || { echo "No se ha separado la voz"; failed=1; }
+  # Dividir por persona, con la descarga de verdad. Aquí habla una sola: tiene que decirlo y no cambiar nada.
+  key 'keystroke "p"'; shot "$language-20-dividir" 1; key 'key code 36'; sleep 20; shot "$language-21-una-persona"
+  ls -d ~/Library/Application\ Support/$id/Modelos/Personas || { echo "No se han descargado los modelos de personas"; failed=1; }
   ls -l ~/Library/Application\ Support/$id/Trabajos/*/*.m4a || { echo "No están los archivos de la voz"; failed=1; }
   key 'key code 53'; quit
 

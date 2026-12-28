@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Synchronization
 import Testing
 import TijeraCore
 @testable import TijeraMedia
@@ -46,6 +47,19 @@ import TijeraCore
         #expect(Sounds.level(voice[talking]) - Sounds.level(rest[talking]) > 20)
     }
 
+    /// La memoria no crece con lo que dura el vídeo: en uno largo se llenaría el Mac.
+    @Test func memoryStaysFlat() async throws {
+        let url = try FixtureMaker.folder().appending(path: "largo.wav"), used = Mutex<[Double: Double]>([:])
+        try Sounds.write([song(40 * 48_000)], to: url)
+        let asset = AVURLAsset(url: url), id = try #require(try await asset.loadTracks(withMediaType: .audio).first).trackID
+        _ = try await VoiceSeparator.separate(asset, trackID: id, into: FixtureMaker.folder(), sorter: { try SoundSorter(models: Self.models) }) { value in
+            used.withLock { $0[value] = megabytesInUse() }
+        }
+        let all = used.withLock { $0 }, early = all.filter { (0.3...0.6).contains($0.key) }.values.max() ?? 0, late = all.filter { $0.key > 0.6 }.values.max() ?? 0
+        print("MEMORIA \(all.sorted { $0.key < $1.key }.map { "\(Int($0.key * 100)) %: \(Int($0.value))" })")
+        #expect(early > 0 && late - early < 100)
+    }
+
     /// Una habitación sin música: no aparece esa pista, y en el ambiente casi no queda voz.
     @Test(arguments: [Room.furnished, .echoing]) fileprivate func quietRoomHasOnlyVoiceAndAmbience(_ room: Room) async throws {
         let sound = room.fill(try Sounds.say("Hola, hoy vamos a ver cómo se quita el ruido.") + [Float](repeating: 0, count: 72_000))
@@ -55,6 +69,15 @@ import TijeraCore
         print("NIVELES \(room): voz en el ambiente \(left) de \(Sounds.level(sound))")
         #expect(Sounds.level(sound) - left > (room == .furnished ? 30 : 15))
     }
+}
+
+/// Lo que ocupa ahora este proceso, como lo cuenta el Monitor de Actividad.
+private func megabytesInUse() -> Double {
+    var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+    let result = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+    }
+    return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
 }
 
 /// `furnished` tiene un eco corto y difuso, como un cuarto con muebles. `echoing`, rebotes sueltos y fuertes, como un garaje vacío.

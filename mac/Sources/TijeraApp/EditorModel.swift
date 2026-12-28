@@ -138,6 +138,7 @@ final class EditorModel {
     @ObservationIgnored var captionTask: Task<Void, Never>?
     @ObservationIgnored let transcribe: Transcribe
     @ObservationIgnored var separationTask: Task<Void, Never>?
+    @ObservationIgnored var envelopeTask: Task<Void, Never>?
     @ObservationIgnored let separateVoice: SeparateVoice
     @ObservationIgnored let musicModel: MusicModel
     @ObservationIgnored let speakerModel: SpeakerModel
@@ -417,6 +418,7 @@ final class EditorModel {
         case .showCaptions: captions != nil && canEditCaptions
         case .mergeCaption: captionRange != nil && selectedCaption != captions?.captions.last?.id
         case .deleteCaption: captionRange != nil
+        // Sin los archivos, la misma tecla los vuelve a hacer.
         case .separate: currentTrack != nil && !isSeparating
         case .divideVoice: isSplit && !isSeparating && missingVoices.isEmpty
         case .improveMusic: isSplit && !isSeparating && missingVoices.isEmpty
@@ -562,9 +564,9 @@ final class EditorModel {
         lastMergedEdit = part.flatMap { history.current == before ? nil : ($0, history.current, .now) }
     }
 
-    /// Pone al día las pistas sin que cuente como un cambio de quien edita.
+    /// Pone al día las pistas sin que cuente como un cambio de quien edita. También en lo que se puede deshacer: los archivos ya son otros.
     func amendAudio(_ change: (inout AudioEdit) -> Void) {
-        history.amend { if $0.audio != nil { change(&$0.audio!) } }
+        history.amendAll { if $0.audio != nil { change(&$0.audio!) } }
         scheduleSave()
     }
 
@@ -573,7 +575,9 @@ final class EditorModel {
         guard let audio, audio != old else { return }
         scheduleSave()
         if solo.map({ audio[$0]?.isRemoved ?? true }) == true { solo = nil }
-        if audio.tracks.map(\.id) != old?.tracks.map(\.id) { voicesChanged() }
+        // Dividir la voz o mejorar la música no la cambia: la sensibilidad elegida se queda.
+        if originalTracks.contains(where: { audio.isSplit($0) != (old?.isSplit($0) ?? false) }) { voicesChanged() }
+        loadMissingEnvelopes()
         if audio.files != old?.files || audio.tracks.map(\.takes) != old?.tracks.map(\.takes) { rebuildPreview() } else { refreshMix() }
     }
 
@@ -705,6 +709,7 @@ final class EditorModel {
     /// Espera a que la vista previa refleje los últimos cambios.
     func settle() async {
         await previewTask?.value
+        await envelopeTask?.value
     }
 
     private func observePlayer() {
@@ -810,6 +815,8 @@ func describe(_ error: any Error) -> String {
     case .noAudio: L("error.noAudio")
     case .languageUnavailable: L("error.language")
     case .modelDownloadFailed: L("error.model")
+    case .modelNotSaved: L("error.modelNotSaved")
+    case .speakersFailed(let detail): L("error.speakers", detail)
     case .transcriptionFailed(let detail): L("error.transcription", detail)
     case .captionFileExists: L("error.captionFileExists")
     case .captionFileFailed: L("error.captionFile")

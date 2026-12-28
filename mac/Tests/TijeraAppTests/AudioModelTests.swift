@@ -333,6 +333,44 @@ private actor Calls {
         await other.open(url)
         await other.settle()
         #expect(other.hasFineMusic && other.missingVoices.isEmpty && !other.isSeparating)
+
+        // Y se vuelve a la de antes con sus ondas, que no se habían cargado al abrir.
+        other.perform(.improveMusic)
+        await other.settle()
+        #expect(other.visibleTracks.map(\.id) == [.voice(id), .music(id), .background(id)])
+        #expect(other.visibleTracks.allSatisfy { other.envelope(of: $0.id) != nil })
+    }
+
+    /// Al comparar una música con la otra, sigue elegida y sonando sola la misma pista.
+    @Test func comparingMusicKeepsSoloAndSelection() async throws {
+        let (model, _) = try await opened(fakeSeparationWithMusic, music: fakeMusic(installed: true))
+        model.separate()
+        await model.settleSeparation()
+        let id = try #require(model.currentTrack).id.number
+        model.activeTrack = .music(id)
+        model.solo = .music(id)
+        model.improveMusic()
+        await model.settleSeparation()
+        #expect(model.solo == .fineMusic(id) && model.currentTrack?.id == .fineMusic(id))
+        model.perform(.improveMusic)
+        #expect(model.solo == .music(id) && model.currentTrack?.id == .music(id))
+    }
+
+    /// Ni dividir la voz ni mejorar la música tocan la sensibilidad que se haya elegido.
+    @Test func dividingKeepsTheChosenSensitivity() async throws {
+        let turns = [SpeakerTurn(speaker: 0, range: r(0, 5)), SpeakerTurn(speaker: 1, range: r(5, 10))]
+        let (model, _) = try await opened(fakeSeparationWithMusic, music: fakeMusic(installed: true), speakers: fakeSpeakers(turns))
+        model.separate()
+        await model.settleSeparation()
+        model.settings.thresholdDB = -33
+        model.perform(.divideVoice)
+        await model.settleSeparation()
+        #expect(model.isDivided && model.settings.thresholdDB == -33)
+        model.improveMusic()
+        await model.settleSeparation()
+        #expect(model.hasFineMusic && model.settings.thresholdDB == -33)
+        model.perform(.divideVoice)
+        #expect(!model.isDivided && model.settings.thresholdDB == -33)
     }
 
     @Test func videoWithoutMusicSaysSo() async throws {
@@ -362,6 +400,54 @@ private actor Calls {
         await other.settle()
         for source in [TrackSource.music(id), .background(id)] { #expect(other.audio?[source]?.isMuted == true && other.audio?[source]?.erased == [r(3, 4)]) }
         #expect(other.isEnabled(.export) && !other.isEnabled(.undo))
+    }
+
+    /// Lo editado mientras se vuelve a separar se puede deshacer sin perder la música.
+    @Test func undoingAfterSeparatingAgainKeepsTheMusic() async throws {
+        let (model, url) = try await opened()
+        model.separate()
+        await model.settleSeparation()
+        let id = try #require(model.currentTrack).id.number, folder = try #require(model.audioFolder)
+        await model.close()
+        try FileManager.default.removeItem(at: folder.appending(path: "ambiente-\(id).m4a"))
+        let other = self.model(fakeSeparationWithMusic)
+        await other.open(url)
+        #expect(other.isSeparating)
+        other.toggleMute(.voice(id))
+        await other.settleSeparation()
+        other.perform(.undo)
+        await other.settle()
+        #expect(other.audio?[.voice(id)]?.isMuted == false)
+        #expect(other.visibleTracks.map(\.id) == [.voice(id), .music(id), .background(id)])
+        #expect(Sounds.tone(2_000, in: try await heard(other), 3, 4) > -14)
+    }
+
+    /// Si falla, no se queda sin salida: la misma tecla lo repite.
+    @Test func separatingAgainCanBeRetried() async throws {
+        let (model, url) = try await opened()
+        model.separate()
+        await model.settleSeparation()
+        let id = try #require(model.currentTrack).id.number, folder = try #require(model.audioFolder)
+        await model.close()
+        try FileManager.default.removeItem(at: folder.appending(path: "voz-\(id).m4a"))
+        let fails = Mutex(true)
+        let other = self.model { asset, id, folder, progress in
+            if fails.withLock({ let now = $0; $0 = false; return now }) { throw MediaError.diskFull }
+            return try await fakeSeparation(asset, id, folder, progress)
+        }
+        await other.open(url)
+        await other.settleSeparation()
+        #expect(!other.isEnabled(.export) && other.isEnabled(.separate) && other.separationTitle == L("separation.again"))
+        other.perform(.separate)
+        #expect(other.isSeparating && !other.asksToSeparate)
+        await other.settleSeparation()
+        #expect(other.isEnabled(.export) && other.isSplit && other.separationTitle == L("track.join"))
+    }
+
+    /// Lo que se descarga no es siempre el conversor.
+    @Test func downloadErrorsNameNoOtherPart() {
+        #expect(!describe(MediaError.downloadFailed).localizedCaseInsensitiveContains("conver"))
+        #expect(describe(MediaError.modelNotSaved) == L("error.modelNotSaved") && describe(MediaError.speakersFailed("x")).contains("x"))
     }
 
     @Test func missingVoiceFileIsRebuilt() async throws {

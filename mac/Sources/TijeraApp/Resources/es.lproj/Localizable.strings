@@ -17,7 +17,7 @@
 "error.nothingLeft" = "Has marcado todo el vídeo para cortar, así que no queda nada que exportar.";
 "error.overwrite" = "Ese es el vídeo original. Elige otro nombre para no perderlo.";
 "error.write" = "No se puede guardar ahí. Comprueba que haya espacio y que tengas permiso en esa carpeta.";
-"error.download" = "No se ha podido descargar el conversor. Comprueba tu conexión e inténtalo de nuevo.";
+"error.download" = "No se ha podido descargar. Comprueba tu conexión e inténtalo de nuevo.";
 "error.unreadable" = "No se puede leer este vídeo. %@";
 "error.conversion" = "No se puede convertir este vídeo. Puede que esté dañado. Detalle: %@";
 "export.filename" = "%@ sin silencios";
@@ -179,6 +179,10 @@
 "separation.title" = "¿Separar la voz, la música y el ambiente?";
 "separation.message" = "Se hace en tu Mac y ocupará unos %@ mientras guardes este trabajo. Puedes seguir editando mientras tanto.";
 "separation.confirm" = "Separar";
+"separation.again" = "Volver a separar";
+"separation.needed" = "Para oír y exportar tus cambios, vuelve a separar el sonido.";
+"error.modelNotSaved" = "No se ha podido guardar el modelo. Comprueba que quede espacio en el disco.";
+"error.speakers" = "No se ha podido saber quién habla. %@";
 "speakers.undo" = "Volver a una sola voz";
 "speakers.title" = "¿Dividir la voz por persona?";
 "speakers.message" = "Pone en una pista aparte lo que dice cada persona. La primera vez se descargan unos modelos de %@, que puedes borrar desde el menú Tijera. Tu vídeo no sale del Mac.";

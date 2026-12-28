@@ -12,6 +12,9 @@ public enum MediaError: Error, Equatable {
     case noAudio
     case languageUnavailable
     case modelDownloadFailed
+    /// Descargado, pero no se ha podido colocar en su carpeta.
+    case modelNotSaved
+    case speakersFailed(String)
     case transcriptionFailed(String)
     /// Ya hay un `.srt` con ese nombre y nadie ha dicho que se sustituya.
     case captionFileExists
